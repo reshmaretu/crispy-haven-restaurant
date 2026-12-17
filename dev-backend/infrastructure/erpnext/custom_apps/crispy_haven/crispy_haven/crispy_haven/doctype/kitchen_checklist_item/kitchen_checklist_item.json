@@ -1,0 +1,72 @@
+{
+  "allow_rename": 0,
+  "autoname": "hash",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "sales_order",
+    "sales_order_item",
+    "task_label",
+    "is_required",
+    "is_complete",
+    "completed_by",
+    "completed_at"
+  ],
+  "fields": [
+    {
+      "fieldname": "sales_order",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Sales Order",
+      "options": "Sales Order",
+      "reqd": 1
+    },
+    {
+      "fieldname": "sales_order_item",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Sales Order Item",
+      "options": "Sales Order Item",
+      "reqd": 1
+    },
+    {
+      "fieldname": "task_label",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Checklist Task",
+      "reqd": 1
+    },
+    {
+      "default": "1",
+      "fieldname": "is_required",
+      "fieldtype": "Check",
+      "label": "Required"
+    },
+    {
+      "default": "0",
+      "fieldname": "is_complete",
+      "fieldtype": "Check",
+      "in_list_view": 1,
+      "label": "Complete"
+    },
+    {
+      "fieldname": "completed_by",
+      "fieldtype": "Link",
+      "label": "Completed By",
+      "options": "User",
+      "read_only": 1
+    },
+    {
+      "fieldname": "completed_at",
+      "fieldtype": "Datetime",
+      "label": "Completed At",
+      "read_only": 1
+    }
+  ],
+  "module": "Crispy Haven",
+  "name": "Kitchen Checklist Item",
+  "permissions": [],
+  "sort_field": "creation",
+  "sort_order": "ASC",
+  "track_changes": 1
+}

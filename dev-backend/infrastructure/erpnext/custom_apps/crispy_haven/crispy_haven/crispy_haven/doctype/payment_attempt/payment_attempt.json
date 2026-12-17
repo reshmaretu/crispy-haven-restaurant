@@ -1,0 +1,281 @@
+{
+  "allow_rename": 0,
+  "autoname": "hash",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "sales_order",
+    "sales_invoice",
+    "payment_entry",
+    "payment_method",
+    "status",
+    "is_simulated",
+    "demo_expires_at_utc",
+    "demo_capability_hash",
+    "demo_result",
+    "demo_result_fingerprint",
+    "actor_user",
+    "amount",
+    "gross_total",
+    "discount_type",
+    "discount_id_number",
+    "discount_id_verified",
+    "discount_verified_by",
+    "discount_verified_at",
+    "vat_exempt_sales",
+    "discount_amount",
+    "net_amount_payable",
+    "cash_tendered",
+    "change_due",
+    "currency",
+    "idempotency_key",
+    "provider_reference",
+    "failure_reason",
+    "resolved_at",
+    "request_fingerprint",
+    "accounting_retry_count",
+    "cash_received_confirmed",
+    "collection_retry_count",
+    "collection_operation_id",
+    "accounting_operation_id"
+  ],
+  "fields": [
+    {
+      "fieldname": "sales_order",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Sales Order",
+      "options": "Sales Order",
+      "reqd": 1
+    },
+    {
+      "fieldname": "sales_invoice",
+      "fieldtype": "Link",
+      "label": "Sales Invoice",
+      "options": "Sales Invoice"
+    },
+    {
+      "fieldname": "payment_entry",
+      "fieldtype": "Link",
+      "label": "Payment Entry",
+      "options": "Payment Entry"
+    },
+    {
+      "fieldname": "payment_method",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Payment Method",
+      "options": "Cash\nCard\nE-Wallet\nMaya QR",
+      "reqd": 1
+    },
+    {
+      "default": "Initiated",
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Status",
+      "options": "Initiated\nPending\nConfirmed\nSimulated\nFailed\nOutcome Unknown\nRetry Exhausted\nCancelled\nExpired",
+      "reqd": 1
+    },
+    {
+      "fieldname": "demo_expires_at_utc",
+      "fieldtype": "Data",
+      "label": "Demo Attempt Expiry (UTC)",
+      "read_only": 1
+    },
+    {
+      "fieldname": "demo_capability_hash",
+      "fieldtype": "Data",
+      "label": "Demo Capability Hash",
+      "read_only": 1
+    },
+    {
+      "fieldname": "demo_result",
+      "fieldtype": "Select",
+      "label": "Demo Result",
+      "options": "\nSUCCESS\nFAILURE\nCARD_SIMULATED_SUCCESS\nCARD_SIMULATED_FAILURE",
+      "read_only": 1
+    },
+    {
+      "fieldname": "demo_result_fingerprint",
+      "fieldtype": "Data",
+      "label": "Demo Result Fingerprint",
+      "read_only": 1
+    },
+    {
+      "default": "0",
+      "fieldname": "is_simulated",
+      "fieldtype": "Check",
+      "label": "Simulation Only",
+      "read_only": 1
+    },
+    {
+      "fieldname": "actor_user",
+      "fieldtype": "Link",
+      "label": "Acting User",
+      "options": "User",
+      "read_only": 1
+    },
+    {
+      "fieldname": "amount",
+      "fieldtype": "Currency",
+      "label": "Amount",
+      "options": "currency",
+      "reqd": 1
+    },
+    {
+      "fieldname": "gross_total",
+      "fieldtype": "Currency",
+      "label": "Gross Total",
+      "options": "currency",
+      "read_only": 1
+    },
+    {
+      "default": "NONE",
+      "fieldname": "discount_type",
+      "fieldtype": "Select",
+      "label": "Discount Type",
+      "options": "NONE\nSENIOR\nPWD",
+      "read_only": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "discount_id_number",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "label": "Discount ID Number",
+      "read_only": 1
+    },
+    {
+      "default": "0",
+      "fieldname": "discount_id_verified",
+      "fieldtype": "Check",
+      "label": "Discount ID Verified by Cashier",
+      "read_only": 1
+    },
+    {
+      "fieldname": "discount_verified_by",
+      "fieldtype": "Link",
+      "label": "Discount ID Verified By",
+      "options": "User",
+      "read_only": 1
+    },
+    {
+      "fieldname": "discount_verified_at",
+      "fieldtype": "Datetime",
+      "label": "Discount ID Verified At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "vat_exempt_sales",
+      "fieldtype": "Currency",
+      "label": "VAT-Exempt Sales",
+      "options": "currency",
+      "read_only": 1
+    },
+    {
+      "fieldname": "discount_amount",
+      "fieldtype": "Currency",
+      "label": "Senior/PWD Discount Amount",
+      "options": "currency",
+      "read_only": 1
+    },
+    {
+      "fieldname": "net_amount_payable",
+      "fieldtype": "Currency",
+      "label": "Net Amount Payable",
+      "options": "currency",
+      "read_only": 1
+    },
+    {
+      "fieldname": "cash_tendered",
+      "fieldtype": "Currency",
+      "label": "Cash Tendered",
+      "options": "currency"
+    },
+    {
+      "fieldname": "change_due",
+      "fieldtype": "Currency",
+      "label": "Change Due",
+      "options": "currency"
+    },
+    {
+      "fetch_from": "sales_order.currency",
+      "fetch_if_empty": 1,
+      "fieldname": "currency",
+      "fieldtype": "Link",
+      "label": "Currency",
+      "options": "Currency",
+      "read_only": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "idempotency_key",
+      "fieldtype": "Data",
+      "label": "Idempotency Key",
+      "reqd": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "provider_reference",
+      "fieldtype": "Data",
+      "label": "Payment Reference"
+    },
+    {
+      "fieldname": "failure_reason",
+      "fieldtype": "Small Text",
+      "label": "Failure or Reconciliation Note"
+    },
+    {
+      "fieldname": "resolved_at",
+      "fieldtype": "Datetime",
+      "label": "Resolved At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "request_fingerprint",
+      "fieldtype": "Data",
+      "label": "Request Fingerprint",
+      "read_only": 1
+    },
+    {
+      "fieldname": "cash_received_confirmed",
+      "fieldtype": "Check",
+      "label": "Cash Physical Receipt Confirmed",
+      "default": "0",
+      "read_only": 1
+    },
+    {
+      "fieldname": "accounting_retry_count",
+      "fieldtype": "Int",
+      "label": "Accounting Automatic Retries Used",
+      "default": "0",
+      "read_only": 1
+    },
+    {
+      "fieldname": "collection_retry_count",
+      "fieldtype": "Int",
+      "label": "Collection Automatic Retries Used",
+      "default": "0",
+      "read_only": 1
+    },
+    {
+      "fieldname": "collection_operation_id",
+      "fieldtype": "Data",
+      "label": "Collection Operation ID",
+      "read_only": 1
+    },
+    {
+      "fieldname": "accounting_operation_id",
+      "fieldtype": "Data",
+      "label": "Accounting Operation ID",
+      "read_only": 1
+    }
+  ],
+  "module": "Crispy Haven",
+  "name": "Payment Attempt",
+  "permissions": [],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 1
+}

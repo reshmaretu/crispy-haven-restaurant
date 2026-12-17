@@ -1,0 +1,41 @@
+const PAYMENT_FIELDS = new Set([
+  "paymentType",
+  "paymentMethod",
+  "paymentStatus",
+  "payment_type",
+  "payment_method",
+  "payment_status",
+  "is_discounted",
+  "discounted",
+  "fulfillmentStatus",
+  "fulfillment_status",
+  "discountType",
+  "discountId",
+  "discountIdNumber",
+  "discount_type",
+  "discount_id_number",
+  "cashTendered",
+  "cashReceived",
+  "cash_tendered",
+  "changeDue",
+  "change_due",
+  "grossTotal",
+  "gross_total",
+  "taxableAmount",
+  "taxable_amount",
+  "vatAmount",
+  "vat_amount",
+  "vatExemptAmount",
+  "vat_exempt_sales",
+  "vat_exempt_amount",
+  "discountAmount",
+  "discount_amount",
+  "netAmountPayable",
+  "net_amount_payable",
+  "paidAt",
+  "paid_at"
+]);
+
+export function forbiddenPublicOrderField(body) {
+  return Object.keys(body).find((field) => PAYMENT_FIELDS.has(field)) || null;
+}

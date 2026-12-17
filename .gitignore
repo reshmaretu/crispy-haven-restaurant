@@ -1,0 +1,44 @@
+﻿# Secrets: never commit real values
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+
+# Logs and OS/editor files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Test output
+playwright-report/
+test-results/
+
+# Local data and backups (never commit real or exported data)
+*.sql
+*.sql.gz
+*.dump
+/backups/
+/data/
+*.local.json
+~$*
+/planning/
+/test-results/
+
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

@@ -1,0 +1,151 @@
+name: crispy-haven-application
+
+services:
+  operational-redis:
+    image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        exec redis-server \
+          --appendonly yes \
+          --appendfsync everysec \
+          --maxmemory "$${OPERATIONAL_REDIS_MAXMEMORY}" \
+          --maxmemory-policy noeviction \
+          --requirepass "$${OPERATIONAL_REDIS_PASSWORD}"
+    environment:
+      OPERATIONAL_REDIS_PASSWORD: ${OPERATIONAL_REDIS_PASSWORD:?Set OPERATIONAL_REDIS_PASSWORD in .env}
+      OPERATIONAL_REDIS_MAXMEMORY: ${OPERATIONAL_REDIS_MAXMEMORY:-256mb}
+      REDISCLI_AUTH: ${OPERATIONAL_REDIS_PASSWORD:?Set OPERATIONAL_REDIS_PASSWORD in .env}
+    volumes:
+      - operational_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - operational-data
+
+  kong-database:
+    image: postgres:15-alpine@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kong
+      POSTGRES_DB: kong
+      POSTGRES_PASSWORD: ${KONG_PG_PASSWORD:?Set KONG_PG_PASSWORD in .env}
+    volumes:
+      - kong_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kong -d kong"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - kong-database
+
+  kong-migrations:
+    image: kong:3.6@sha256:a42d2b4503e7b6674ca7914883bdb0d2274b806b0e397a6af28d1dd57aafce4e
+    entrypoint: ["/bin/sh", "/opt/infra/kong-migrations.sh"]
+    volumes:
+      - ./scripts/infra/kong-migrations.sh:/opt/infra/kong-migrations.sh:ro
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: kong-database
+      KONG_PG_USER: kong
+      KONG_PG_PASSWORD: ${KONG_PG_PASSWORD:?Set KONG_PG_PASSWORD in .env}
+    depends_on:
+      kong-database:
+        condition: service_healthy
+    networks:
+      - kong-database
+    restart: "no"
+
+  kong:
+    image: kong:3.6@sha256:a42d2b4503e7b6674ca7914883bdb0d2274b806b0e397a6af28d1dd57aafce4e
+    restart: unless-stopped
+    depends_on:
+      kong-migrations:
+        condition: service_completed_successfully
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: kong-database
+      KONG_PG_USER: kong
+      KONG_PG_PASSWORD: ${KONG_PG_PASSWORD:?Set KONG_PG_PASSWORD in .env}
+      KONG_PLUGINS: bundled,ch-error-envelope
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+    volumes:
+      - ./dev-backend/infrastructure/kong/plugins/ch-error-envelope:/usr/local/share/lua/5.1/kong/plugins/ch-error-envelope:ro
+    ports:
+      - "${KONG_PROXY_BIND_ADDRESS:-127.0.0.1}:${KONG_PROXY_HOST_PORT:-8003}:8000"
+      - "${KONG_ADMIN_BIND_ADDRESS:-127.0.0.1}:${KONG_ADMIN_HOST_PORT:-8004}:8001"
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+    networks:
+      - application
+      - kong-database
+
+  adapter:
+    build:
+      context: dev-backend/adapter
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      operational-redis:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      REDIS_URL: redis://:${OPERATIONAL_REDIS_PASSWORD:?Set OPERATIONAL_REDIS_PASSWORD in .env}@operational-redis:6379/0
+      UNPAID_ORDER_TTL_MINUTES: ${UNPAID_ORDER_TTL_MINUTES:-10}
+      ERPNEXT_URL: ${ERPNEXT_URL:-http://frappe-backend:8000}
+      ERPNEXT_FRONTEND_URL: ${ERPNEXT_FRONTEND_URL:-http://frappe-frontend:8080}
+      APPROVED_IMAGE_PROXY_HOSTNAMES: ${APPROVED_IMAGE_PROXY_HOSTNAMES:-frappe-frontend}
+      APPROVED_IMAGE_PROXY_PORTS: ${APPROVED_IMAGE_PROXY_PORTS:-80,443,8080}
+      ERPNEXT_SITE: ${ERPNEXT_SITE:-site1.local}
+      ERPNEXT_API_KEY: ${ERPNEXT_API_KEY:?Set ERPNEXT_API_KEY in .env}
+      ERPNEXT_API_SECRET: ${ERPNEXT_API_SECRET:?Set ERPNEXT_API_SECRET in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_ISSUER: ${JWT_ISSUER:-crispy-haven-local}
+      JWT_KEY: ${JWT_KEY:-crispy-haven-local}
+      ERPNEXT_WAREHOUSE: ${ERPNEXT_WAREHOUSE:-Main-Kitchen CH}
+      CH_INFRASTRUCTURE_ONLY: ${CH_INFRASTRUCTURE_ONLY:-true}
+      CH_ALLOWED_ORIGINS: ${CH_ALLOWED_ORIGINS:-}
+      CH_DEMO_MODE: ${CH_DEMO_MODE:-false}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks:
+      application:
+        aliases:
+          - crispy-haven-api-adapter
+      operational-data: {}
+      frappe-integration: {}
+
+volumes:
+  kong_pg_data:
+  operational_redis_data:
+
+networks:
+  application:
+  kong-database:
+    internal: true
+  operational-data:
+    internal: true
+  frappe-integration:
+    external: true
+    name: crispy-haven-dev-integration

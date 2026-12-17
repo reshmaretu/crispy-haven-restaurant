@@ -1,0 +1,316 @@
+_format_version: "3.0"
+_transform: true
+
+services:
+  - name: crispy-haven-api-test
+    url: http://test-adapter:3001
+    routes:
+      - name: health-test
+        paths:
+          - /health
+        methods: [GET, OPTIONS]
+        strip_path: false
+
+      - name: menu-public-test
+        paths:
+          - /api/v1/menu
+        methods: [GET, OPTIONS]
+        strip_path: false
+
+      - name: menu-image-public-test
+        paths:
+          - "~/api/v1/menu/image/[^/]+$"
+        methods: [GET, OPTIONS]
+        strip_path: false
+
+      - name: auth-login-public-test
+        paths:
+          - /api/v1/auth/login
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: auth-lifecycle-test
+        paths:
+          - "~/api/v1/auth/(refresh|logout)$"
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: orders-public-create-test
+        paths:
+          - "~/api/v1/orders$"
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: offline-operations-public-test
+        paths:
+          - "~/api/v1/offline/operations$"
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: orders-staff-test
+        paths:
+          - "~/api/v1/orders/[^/]+$"
+        methods: [PATCH, OPTIONS]
+        strip_path: false
+
+      - name: orders-query-cashier-test
+        paths:
+          - "~/api/v1/orders$"
+        methods: [GET, OPTIONS]
+        strip_path: false
+
+      - name: orders-status-history-cashier-test
+        paths:
+          - "~/api/v1/orders/[^/]+/status-history$"
+        methods: [GET, OPTIONS]
+        strip_path: false
+
+      - name: orders-void-cashier-test
+        paths:
+          - "~/api/v1/orders/[^/]+/void$"
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: orders-refund-cashier-test
+        paths:
+          - "~/api/v1/orders/[^/]+/refund$"
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: orders-reject-kitchen-test
+        paths:
+          - "~/api/v1/orders/[^/]+/reject$"
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: orders-pay-test
+        paths:
+          - /api/v1/orders/pay
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: payment-attempt-create-cashier-test
+        paths:
+          - "~/api/v1/orders/[^/]+/payment-attempts$"
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: payment-attempt-read-cashier-test
+        paths:
+          - "~/api/v1/orders/[^/]+/payment-attempts/[^/]+$"
+        methods: [GET, OPTIONS]
+        strip_path: false
+
+      - name: payment-attempt-qr-cashier-test
+        paths:
+          - "~/api/v1/orders/[^/]+/payment-attempts/[^/]+/qr$"
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: payment-attempt-mutations-cashier-test
+        paths:
+          - "~/api/v1/orders/[^/]+/payment-attempts/[^/]+/(cancel|simulate-card)$"
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: demo-payment-result-test
+        paths:
+          - "~/api/v1/demo/payment-attempts/[^/]+/result$"
+        methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: orders-receipt-test
+        paths:
+          - "~/api/v1/orders/[^/]+/receipt$"
+        methods: [GET, OPTIONS]
+        strip_path: false
+
+      - name: kitchen-queue-test
+        paths:
+          - /api/v1/kitchen/queue
+        methods: [GET, OPTIONS]
+        strip_path: false
+
+      - name: kitchen-checklists-test
+        paths:
+          - "~/api/v1/orders/[^/]+/checklists$"
+        methods: [GET, OPTIONS]
+        strip_path: false
+
+      - name: kitchen-checklist-item-test
+        paths:
+          - "~/api/v1/orders/[^/]+/checklists/[^/]+$"
+        methods: [PATCH, OPTIONS]
+        strip_path: false
+
+      - name: status-public-test
+        paths:
+          - "~/api/v1/status$"
+        methods: [GET, OPTIONS]
+        strip_path: false
+
+      - name: status-events-test
+        paths:
+          - /api/v1/status/events
+        methods: [GET, OPTIONS]
+        strip_path: false
+
+consumers:
+  - username: crispy-haven-test-adapter
+    jwt_secrets:
+      - key: crispy-haven-test
+        algorithm: HS256
+        secret: "__TEST_JWT_SECRET__"
+
+plugins:
+  - name: cors
+    config:
+      origins:
+        - http://localhost:8080
+        - http://127.0.0.1:8080
+        - http://localhost:8081
+        - http://127.0.0.1:8081
+      methods: [GET, POST, PATCH, OPTIONS]
+      headers: [Accept, Authorization, Content-Type, Origin]
+      exposed_headers: [Content-Length]
+      credentials: true
+      max_age: 3600
+
+  - name: ch-error-envelope
+
+  - name: jwt
+    route: orders-staff-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: true
+
+  - name: jwt
+    route: orders-query-cashier-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: false
+
+  - name: jwt
+    route: orders-status-history-cashier-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: false
+
+  - name: jwt
+    route: orders-void-cashier-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: false
+
+  - name: jwt
+    route: orders-refund-cashier-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: false
+
+  - name: jwt
+    route: orders-reject-kitchen-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: false
+
+  - name: jwt
+    route: auth-lifecycle-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: true
+
+  - name: jwt
+    route: orders-pay-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: true
+
+  - name: jwt
+    route: payment-attempt-create-cashier-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: false
+
+  - name: jwt
+    route: payment-attempt-read-cashier-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: false
+
+  - name: jwt
+    route: payment-attempt-qr-cashier-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: false
+
+  - name: jwt
+    route: payment-attempt-mutations-cashier-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: false
+
+  - name: rate-limiting
+    route: demo-payment-result-test
+    config:
+      minute: 20
+      policy: local
+      hide_client_headers: true
+
+  - name: rate-limiting
+    route: auth-login-public-test
+    config:
+      minute: 10
+      policy: local
+
+  - name: rate-limiting
+    route: orders-public-create-test
+    config:
+      minute: 30
+      policy: local
+
+  - name: rate-limiting
+    route: offline-operations-public-test
+    config:
+      minute: 30
+      policy: local
+
+  - name: jwt
+    route: orders-receipt-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: true
+
+  - name: jwt
+    route: kitchen-queue-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: true
+
+  - name: jwt
+    route: kitchen-checklists-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: true
+
+  - name: jwt
+    route: kitchen-checklist-item-test
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: true

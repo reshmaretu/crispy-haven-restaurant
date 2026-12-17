@@ -1,0 +1,251 @@
+name: ${M5_PROJECT:?Set M5_PROJECT}
+
+x-frappe-defaults: &frappe-defaults
+  build:
+    context: .
+    dockerfile: test-infra/Dockerfile.m5-custom-app
+  image: ${M5_FRAPPE_IMAGE:?Set M5_FRAPPE_IMAGE}
+  pull_policy: never
+  platform: linux/amd64
+  restart: "no"
+  volumes:
+    - sites:/home/frappe/frappe-bench/sites
+
+services:
+  db:
+    image: mariadb:11.8@sha256:79d59758afc91b89b120b0a8904d637f5a3b3e1c4900f29b740d6d46c72fef68
+    restart: "no"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+    environment:
+      MYSQL_ROOT_PASSWORD: ${M5_DB_PASSWORD:?Set M5_DB_PASSWORD}
+      MARIADB_AUTO_UPGRADE: 1
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+
+  redis-cache:
+    image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis-queue:
+    image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    restart: "no"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-queue-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  configurator:
+    <<: *frappe-defaults
+    entrypoint: ["bash", "-c"]
+    command:
+      - >
+        ls -1 apps > sites/apps.txt;
+        bench set-config -g db_host db;
+        bench set-config -gp db_port 3306;
+        bench set-config -g redis_cache "redis://redis-cache:6379";
+        bench set-config -g redis_queue "redis://redis-queue:6379";
+        bench set-config -g redis_socketio "redis://redis-queue:6379";
+        bench set-config -gp socketio_port 9000;
+        bench set-config -g chromium_path /usr/bin/chromium-headless-shell;
+    depends_on:
+      db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-queue:
+        condition: service_healthy
+
+  site-init:
+    <<: *frappe-defaults
+    entrypoint: ["bash", "/usr/local/bin/crispy-haven-init-site"]
+    environment:
+      FRAPPE_SITE_NAME: ${M5_SITE:?Set M5_SITE}
+      SITE_ADMIN_PASSWORD: ${M5_ADMIN_PASSWORD:?Set M5_ADMIN_PASSWORD}
+      DB_PASSWORD: ${M5_DB_PASSWORD:?Set M5_DB_PASSWORD}
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+
+  backend:
+    <<: *frappe-defaults
+    environment:
+      GUNICORN_THREADS: 4
+      GUNICORN_WORKERS: 2
+      GUNICORN_TIMEOUT: 120
+      M5_RUN_ID: ${M5_RUN_ID:?Set M5_RUN_ID}
+      M5_CASHIER_USER: ${M5_CASHIER_USER:?Set M5_CASHIER_USER}
+      M5_KITCHEN_USER: ${M5_KITCHEN_USER:?Set M5_KITCHEN_USER}
+      M5_SERVICE_USER: ${M5_SERVICE_USER:?Set M5_SERVICE_USER}
+      M5_CASHIER_PASSWORD: ${M5_CASHIER_PASSWORD:?Set M5_CASHIER_PASSWORD}
+      M5_KITCHEN_PASSWORD: ${M5_KITCHEN_PASSWORD:?Set M5_KITCHEN_PASSWORD}
+      M5_SERVICE_API_KEY: ${M5_ERPNEXT_API_KEY:?Set M5_ERPNEXT_API_KEY}
+      M5_SERVICE_API_SECRET: ${M5_ERPNEXT_API_SECRET:?Set M5_ERPNEXT_API_SECRET}
+      M5_DEMO_CAPABILITY_SECRET: ${M5_DEMO_CAPABILITY_SECRET:?Set M5_DEMO_CAPABILITY_SECRET}
+    depends_on:
+      site-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "bench --site ${M5_SITE} list-apps 2>/dev/null | grep -Eq '^[[:space:]]*crispy_haven([[:space:]]|$$)'"]
+      interval: 10s
+      timeout: 10s
+      retries: 40
+      start_period: 30s
+
+  websocket:
+    <<: *frappe-defaults
+    command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+
+  frontend:
+    <<: *frappe-defaults
+    command: ["nginx-entrypoint.sh"]
+    environment:
+      BACKEND: backend:8000
+      SOCKETIO: websocket:9000
+      NGINX_LISTEN_PORT: 8080
+      FRAPPE_SITE_NAME_HEADER: ${M5_SITE:?Set M5_SITE}
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+      PROXY_READ_TIMEOUT: 120
+      CLIENT_MAX_BODY_SIZE: 50m
+    ports:
+      - "${M5_FRAPPE_BIND_ADDRESS:-127.0.0.1}:${M5_FRAPPE_PORT:?Set M5_FRAPPE_PORT}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+      websocket:
+        condition: service_started
+
+  queue-short:
+    <<: *frappe-defaults
+    command: bench worker --queue short,default
+    depends_on:
+      site-init:
+        condition: service_completed_successfully
+
+  queue-long:
+    <<: *frappe-defaults
+    command: bench worker --queue long,default,short
+    depends_on:
+      site-init:
+        condition: service_completed_successfully
+
+  scheduler:
+    <<: *frappe-defaults
+    command: bench schedule
+    depends_on:
+      site-init:
+        condition: service_completed_successfully
+
+  test-payment-locks:
+    image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    restart: "no"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - operational-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  test-adapter:
+    build:
+      context: dev-backend/adapter
+      dockerfile: Dockerfile
+    image: ${M5_ADAPTER_IMAGE:?Set M5_ADAPTER_IMAGE}
+    pull_policy: never
+    restart: "no"
+    environment:
+      PORT: 3001
+      REDIS_URL: redis://test-payment-locks:6379
+      UNPAID_ORDER_TTL_MINUTES: 10
+      ERPNEXT_URL: http://backend:8000
+      ERPNEXT_FRONTEND_URL: http://frontend:8080
+      APPROVED_IMAGE_PROXY_HOSTNAMES: frontend
+      ERPNEXT_SITE: ${M5_SITE:?Set M5_SITE}
+      ERPNEXT_API_KEY: ${M5_ERPNEXT_API_KEY:?Set M5_ERPNEXT_API_KEY}
+      ERPNEXT_API_SECRET: ${M5_ERPNEXT_API_SECRET:?Set M5_ERPNEXT_API_SECRET}
+      JWT_SECRET: ${M5_JWT_SECRET:?Set M5_JWT_SECRET}
+      JWT_ISSUER: crispy-haven-test
+      JWT_KEY: crispy-haven-test
+      JWT_AUDIENCE: crispy-haven-adapter
+      ERPNEXT_WAREHOUSE: Main-Kitchen CH
+      CH_INFRASTRUCTURE_ONLY: "false"
+      CH_DEMO_MODE: "true"
+    volumes:
+      - ./test-infra/verify-api-surface.mjs:/tmp/verify-api-surface.mjs:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      test-payment-locks:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  test-kong:
+    image: kong:3.6@sha256:a42d2b4503e7b6674ca7914883bdb0d2274b806b0e397a6af28d1dd57aafce4e
+    restart: "no"
+    entrypoint: ["/bin/sh", "/kong/start-kong-test.sh"]
+    environment:
+      KONG_DATABASE: off
+      KONG_DECLARATIVE_CONFIG: /tmp/kong.test.yml
+      KONG_PLUGINS: bundled,ch-error-envelope
+      TEST_JWT_SECRET: ${M5_JWT_SECRET:?Set M5_JWT_SECRET}
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+    ports:
+      - "${M5_KONG_BIND_ADDRESS:-127.0.0.1}:${M5_KONG_PORT:?Set M5_KONG_PORT}:8000"
+    volumes:
+      - ./dev-backend/infrastructure/kong/kong.test.template.yml:/kong/kong.test.template.yml:ro
+      - ./dev-backend/infrastructure/kong/start-kong-test.sh:/kong/start-kong-test.sh:ro
+      - ./dev-backend/infrastructure/kong/plugins/ch-error-envelope:/usr/local/share/lua/5.1/kong/plugins/ch-error-envelope:ro
+    depends_on:
+      test-adapter:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    networks:
+      - default
+      - edge
+
+volumes:
+  sites:
+  db-data:
+  redis-queue-data:
+  operational-redis-data:
+
+networks:
+  default:
+    internal: true
+  edge:
+    driver: bridge

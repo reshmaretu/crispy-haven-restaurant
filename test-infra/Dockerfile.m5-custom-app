@@ -1,0 +1,11 @@
+# Disposable M5 verification image. Only the custom Crispy Haven app is replaced.
+FROM crispy-haven-erpnext-hrms:v16.36.0@sha256:91288b7a707b0e9873192d515de3e012202b7e83c12be25ccb61ca269baf959e
+
+USER root
+RUN rm -rf /home/frappe/frappe-bench/apps/crispy_haven
+COPY --chown=frappe:frappe dev-backend/infrastructure/erpnext/custom_apps/crispy_haven /home/frappe/frappe-bench/apps/crispy_haven
+COPY --chown=frappe:frappe dev-backend/infrastructure/frappe/init-site.sh /usr/local/bin/crispy-haven-init-site
+RUN chmod 0755 /usr/local/bin/crispy-haven-init-site
+
+USER frappe
+# The pinned base image already has an editable install targeting this app path.

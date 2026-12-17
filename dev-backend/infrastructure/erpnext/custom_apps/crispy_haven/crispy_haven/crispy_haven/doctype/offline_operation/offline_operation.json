@@ -1,0 +1,85 @@
+{
+  "allow_rename": 0,
+  "autoname": "field:operation_key",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "operation_key",
+    "operation_id",
+    "device_id",
+    "actor_user",
+    "operation_type",
+    "payload_hash",
+    "sales_order",
+    "status",
+    "result_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "operation_key",
+      "fieldtype": "Data",
+      "label": "Operation Key",
+      "reqd": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "operation_id",
+      "fieldtype": "Data",
+      "label": "Client Operation ID",
+      "reqd": 1
+    },
+    {
+      "fieldname": "device_id",
+      "fieldtype": "Data",
+      "label": "Client Device ID",
+      "reqd": 1
+    },
+    {
+      "fieldname": "actor_user",
+      "fieldtype": "Data",
+      "label": "Authenticated Actor",
+      "read_only": 1
+    },
+    {
+      "fieldname": "operation_type",
+      "fieldtype": "Select",
+      "label": "Operation Type",
+      "options": "create\nedit\nvoid",
+      "reqd": 1
+    },
+    {
+      "fieldname": "payload_hash",
+      "fieldtype": "Data",
+      "label": "Payload Hash",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "sales_order",
+      "fieldtype": "Link",
+      "label": "Sales Order",
+      "options": "Sales Order"
+    },
+    {
+      "default": "Processing",
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "label": "Status",
+      "options": "Processing\nCommitted\nOutcome Unknown",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "result_json",
+      "fieldtype": "Long Text",
+      "label": "Committed Result",
+      "read_only": 1
+    }
+  ],
+  "module": "Crispy Haven",
+  "name": "Offline Operation",
+  "permissions": [],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "track_changes": 0
+}

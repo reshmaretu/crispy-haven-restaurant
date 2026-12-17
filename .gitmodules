@@ -1,0 +1,6 @@
+[submodule "frappe_docker"]
+	path = dev-backend/infrastructure/frappe/frappe_docker
+	url = https://github.com/frappe/frappe_docker.git
+[submodule "dev-backend/infrastructure/erpnext/apps/hrms"]
+	path = dev-backend/infrastructure/erpnext/apps/hrms
+	url = https://github.com/frappe/hrms.git

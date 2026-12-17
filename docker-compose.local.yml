@@ -1,0 +1,98 @@
+services:
+  crispy-haven-payment-locks:
+    image: redis:7-alpine
+    container_name: crispy-haven-payment-locks
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - payment_lock_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - restaurant-net
+
+  kong-database:
+    image: postgres:15-alpine
+    container_name: kong-database
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kong
+      POSTGRES_DB: kong
+      POSTGRES_PASSWORD: ${KONG_PG_PASSWORD:-kong-local-only}
+    volumes:
+      - kong_pg_data:/var/lib/postgresql/data
+    networks:
+      - restaurant-net
+
+  kong-migrations:
+    image: kong:3.6
+    container_name: kong-migrations
+    depends_on:
+      - kong-database
+    command: kong migrations bootstrap
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: kong-database
+      KONG_PG_USER: kong
+      KONG_PG_PASSWORD: ${KONG_PG_PASSWORD:-kong-local-only}
+    networks:
+      - restaurant-net
+    restart: "no"
+
+  kong:
+    image: kong:3.6
+    container_name: kong-gateway
+    restart: unless-stopped
+    depends_on:
+      kong-migrations:
+        condition: service_completed_successfully
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: kong-database
+      KONG_PG_USER: kong
+      KONG_PG_PASSWORD: ${KONG_PG_PASSWORD:-kong-local-only}
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+    ports:
+      - "8000:8000"
+      - "127.0.0.1:8001:8001"
+    networks:
+      - restaurant-net
+
+  crispy-haven-api-adapter:
+    build: ./dev-backend/adapter
+    container_name: crispy-haven-api-adapter
+    restart: unless-stopped
+    depends_on:
+      crispy-haven-payment-locks:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      REDIS_URL: redis://crispy-haven-payment-locks:6379
+      UNPAID_ORDER_TTL_MINUTES: ${UNPAID_ORDER_TTL_MINUTES:-30}
+      ERPNEXT_URL: ${ERPNEXT_URL:-http://erpnext-backend:8000}
+      ERPNEXT_FRONTEND_URL: ${ERPNEXT_FRONTEND_URL:-http://frontend:8080}
+      APPROVED_IMAGE_PROXY_HOSTNAMES: ${APPROVED_IMAGE_PROXY_HOSTNAMES:-frontend}
+      ERPNEXT_SITE: ${ERPNEXT_SITE:-frontend}
+      ERPNEXT_API_KEY: ${ERPNEXT_API_KEY:?Set ERPNEXT_API_KEY in the environment}
+      ERPNEXT_API_SECRET: ${ERPNEXT_API_SECRET:?Set ERPNEXT_API_SECRET in the environment}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the environment}
+      JWT_ISSUER: ${JWT_ISSUER:-crispy-haven-local}
+      JWT_KEY: ${JWT_KEY:-crispy-haven-local}
+      ERPNEXT_WAREHOUSE: "${ERPNEXT_WAREHOUSE:-Main Kitchen - CH - CHR}"
+    networks:
+      - restaurant-net
+
+volumes:
+  kong_pg_data:
+  payment_lock_data:
+
+networks:
+  restaurant-net:
+    external: true
+    name: restaurant-net

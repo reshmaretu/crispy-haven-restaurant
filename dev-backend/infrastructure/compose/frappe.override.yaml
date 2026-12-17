@@ -1,0 +1,135 @@
+services:
+  configurator:
+    depends_on:
+      db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-queue:
+        condition: service_healthy
+
+  db:
+    image: mariadb:11.8@sha256:79d59758afc91b89b120b0a8904d637f5a3b3e1c4900f29b740d6d46c72fef68
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MARIADB_ROOT_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+
+  redis-cache:
+    image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis-queue:
+    image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    restart: unless-stopped
+    volumes:
+      - redis-queue-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: dev-backend/infrastructure/frappe/Dockerfile
+    depends_on:
+      site-init:
+        condition: service_completed_successfully
+    environment:
+      # The Adapter service identity is provisioned onto this site from inside the
+      # backend container. The credentials are read from the container environment so
+      # that they never appear in a command line or in the host shell history.
+      ERPNEXT_API_KEY: ${ERPNEXT_API_KEY:?Set ERPNEXT_API_KEY in .env}
+      ERPNEXT_API_SECRET: ${ERPNEXT_API_SECRET:?Set ERPNEXT_API_SECRET in .env}
+    networks:
+      default: {}
+      integration:
+        aliases:
+          - frappe-backend
+    healthcheck:
+      test: ["CMD-SHELL", "bench --site ${FRAPPE_SITE_NAME:?Set FRAPPE_SITE_NAME in .env} list-apps 2>/dev/null | grep -Eq '^[[:space:]]*crispy_haven([[:space:]]|$)'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+  frontend:
+    environment:
+      FRAPPE_SITE_NAME_HEADER: ${FRAPPE_SITE_NAME:?Set FRAPPE_SITE_NAME in .env}
+    ports:
+      - "${FRAPPE_HTTP_BIND_ADDRESS:-127.0.0.1}:${FRAPPE_HTTP_PORT:-8081}:8080"
+    networks:
+      default: {}
+      integration:
+        aliases:
+          - frappe-frontend
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/api/method/frappe.ping", timeout=5)'
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+  site-init:
+    image: ${CUSTOM_IMAGE:-crispy-haven-erpnext}:${CUSTOM_TAG:-v16.63.0}
+    pull_policy: ${PULL_POLICY:-missing}
+    platform: linux/amd64
+    entrypoint: ["bash", "/usr/local/bin/crispy-haven-init-site"]
+    environment:
+      FRAPPE_SITE_NAME: ${FRAPPE_SITE_NAME:?Set FRAPPE_SITE_NAME in .env}
+      SITE_ADMIN_PASSWORD: ${SITE_ADMIN_PASSWORD:?Set SITE_ADMIN_PASSWORD in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - sites:/home/frappe/frappe-bench/sites
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-queue:
+        condition: service_healthy
+    networks:
+      - default
+    restart: "no"
+
+  websocket:
+    depends_on:
+      site-init:
+        condition: service_completed_successfully
+
+  queue-short:
+    depends_on:
+      site-init:
+        condition: service_completed_successfully
+
+  queue-long:
+    depends_on:
+      site-init:
+        condition: service_completed_successfully
+
+  scheduler:
+    depends_on:
+      site-init:
+        condition: service_completed_successfully
+
+networks:
+  default:
+    internal: ${FRAPPE_INTERNAL_NETWORK:-false}
+  integration:
+    external: true
+    name: ${FRAPPE_INTEGRATION_NETWORK:-crispy-haven-dev-integration}
+
+volumes:
+  db-data:
+  redis-queue-data:

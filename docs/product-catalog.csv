@@ -1,0 +1,55 @@
+ITEMS,PRICE,ITEM ID,ITEM IMAGE,DESCRIPTION
+BURGERS - burgers- use first time's image as category image,,,,
+Classic Beef Burger                     ,₱79,classic-beef-burger,classic-beef-burger.jpg,"Savory beef patty topped with melted cheese, tangy pickles, ketchup, and mustard on a toasted sesame seed bun"
+Crispy Chicken Burger,₱89,crispy-chicken-burger,crispy-chicken-burger.jpg,"Golden breaded chicken fillet layered with crisp lettuce, fresh tomato, and savory sauce on a sesame seed bun."
+Double Beef Cheese Burger,₱99,double-beef-cheese-burger,double-beef-cheese-burger.jpg,"Two savory beef patties stacked with double melted cheese slices, pickles, and rich sauce on a sesame seed bun."
+CHICKEN MEALS - chicken-meals- use first time's image as category image,,,,
+Crispy Chicken Rice,₱109,crispy-chicken-rice,crispy-chicken-rice.jpg,Crispy fried chicken served with a scoop of steamed white rice and savory gravy.
+2-Pc Crispy Chicken Rice,₱149,2pc-crispy-chicken-rice,2pc-crispy-chicken-rice.jpg,Two pieces of crispy fried chicken paired with steamed white rice and savory gravy.
+Chicken Nuggets,₱85,chicken-nuggets,chicken-nuggets.jpg,Bite-sized golden breaded chicken nuggets with a tender white-meat interior.
+Chicken Fillet,₱85,chicken-fillet,chicken-fillet.jpg,"Crisp, golden-breaded boneless chicken fillet served hot."
+Chicken Tenders,₱109,chicken-tenders,"chicken-tenders,jpg",Crispy breaded chicken tender strips served with a creamy dipping sauce.
+Chicken Poppers,₱99,chicken-poppers,chicken-poppers.jpg,"Crunchy, bite-sized crispy chicken poppers made for easy snacking."
+Chicken Karaage,₱119,chicken-karaage,chicken-karaage.jpg,"Crispy, savory Japanese-style fried chicken bites served with dipping sauce."
+Chicken Teriyaki,₱119,chicken-teriyaki,chicken-teriyaki.jpg,"Tender chicken glazed in sweet-savory teriyaki sauce, topped with sesame seeds and scallions over steamed rice."
+Orange Chicken,₱109,orange-chicken,orange-chicken.jpg,"Crispy chicken tossed in a glossy, tangy-sweet orange glaze with sesame seeds."
+Crispy Chicken Bucket,₱579,crispy-chicken-bucket,crispy-chicken-bucket.jpg,"Shareable bucket packed with golden, crispy fried chicken pieces�great for groups."
+Fried Chicken Rice,₱99,fried-chicken-rice,fried-chicken-rice.jpg,"Savory fried rice stir-fried with tender chicken chunks, mixed vegetables, and seasonings."
+PORK MEALS - pork-meals- use first time's image as category image,,,,
+Pork Tonkatsu,₱109,pork-tonkatsu,pork-tonkatsu.jpg,"Crispy panko-breaded pork cutlet drizzled with savory tonkatsu sauce, served with steamed rice and slaw."
+Letchon Kawali,₱99,letchon-kawali,letchon-kawali.jpg,Crispy deep-fried pork belly served with steamed white rice and spicy vinegar dipping sauce.
+Breaded Porkchop,₱109,breaded-porkchop,breaded-porkchop.jpg,Golden breaded bone-in porkchop served alongside a portion of steamed white rice.
+Pork Sisig,₱99,pork-sisig,pork-sisig.jpg,"Savory chopped pork sisig topped with fried egg, minced onions, chili peppers, and creamy dressing."
+BEEF MEALS - beef-meals- use first time's image as category image,,,,
+Beef Steak,₱149,beef-steak,beef-steak.png,Sliced seared beef served over steamed white rice with a soft-cooked egg and saut�ed greens.
+Beef Tapa,₱99,beef-tapa,beef-tapa.png,Savory marinated beef tapa strips served with steamed white rice and a fried egg.
+PASTAS - pastas- use first time's image as category image,,,,
+Spaghetti,₱69,spaghetti,spaghetti.jpg,"Classic spaghetti topped with rich meat-and-tomato sauce, grated cheese, and fresh basil."
+Carbonara,₱79,carbonara,carbonara.jpg,"Creamy pasta tossed with savory cured meat, grated cheese, and herbs."
+Fried Noodles,₱49,fried-noodles,fried-noodles.jpg,Wok-tossed savory fried noodles with crisp vegetables.
+Fried Noodles (w/ Egg),₱59,fried-noodles-eggs,fried-noodles-eggs.jpg,"Savory wok-fried noodles topped with a fried egg, sesame seeds, and scallions."
+SIDES & SNACKS - sides-and-snacks- use first time's image as category image,,,,
+Baked Macaroni,₱69,baked-macaroni,baked-macaroni.jpg,"Creamy baked macaroni topped with a golden, bubbly cheese crust."
+French Fries ,₱49,salted-french-fries,salted-french-fries.jpg,"Crispy, golden salted french fries served hot with ketchup."
+Cheese Fries,₱59,cheese-french-fries,cheese-french-fries.jpg,"Golden french fries smothered in warm, melted cheese sauce."
+Cheese Sticks,₱49,cheese-sticks,cheese-sticks.jpg,Crispy breaded cheese sticks served with tangy marinara dipping sauce.
+Hashbrowns,₱49,hashbrowns,hashbrowns.jpg,"Golden, crispy shredded potato hashbrowns fried until crunchy."
+Nachos,₱39,nachos,nachos.jpg,Crispy tortilla chips loaded with melted cheese and seasoned meat topping.
+Cheesy Hotdog Sandwich,₱49,cheesy-hotdog-sandwich,cheesy-hotdog-sandwich.jpg,Savory hotdog tucked in a soft bun with condiments and melted cheese.
+Cheesy Hotdog Sandwich Overload,₱79,cheesy-hotdog-sandwich-overload,cheesy-hotdog-sandwich-overload.jpg,"Loaded hotdog on a sesame bun topped with shredded cheese, mustard, and crisp lettuce."
+Egg Sandwich ,₱40,egg-sandwich,egg-sandwich.jpg,"Warm, soft sandwich bun filled with savory cooked egg."
+Egg Cheese Sandwich,₱49,egg-cheese-sandwich,egg-cheese-sandwich.jpg,"Toasted sesame bun layered with savory egg, melted cheese, and crispy bacon."
+Steamed Rice,₱25,steamed-rice,steamed-rice.jpg,"A warm bowl of fluffy, steamed white rice."
+BEVERAGES/DRINKS - beverages-drinks- use first time's image as category image,,,,
+Coke,₱35,coke,coke.jpg,"Chilled, refreshing Coca-Cola served over ice."
+Sprite,₱35,sprite,sprite.jpg,"Crisp, lemon-lime Sprite served chilled over ice."
+Royal,₱35,royal,royal.jpg,Refreshing Royal orange soda served chilled over ice.
+Mountain Dew ,₱35,mountain-dew,mountain-dew.jpg,"Bold, citrus-flavored Mountain Dew served chilled over ice."
+Iced Tea,₱39,iced-tea,iced-tea.jpg,"Chilled, refreshing iced tea served over ice with a lemon wedge."
+Lemonade ,₱39,lemonade,lemonade.jpg,"Tangy, refreshing lemonade served chilled with ice and lemon slices."
+Coke float,₱59,coke-float,coke-float.jpg,"Chilled Coca-Cola topped with creamy ice cream, whipped cream, and a cherry."
+Choco float,₱49,choco-float,choco-float.jpg,Chilled chocolate float topped with creamy ice cream.
+DESSERTS - desserts- use first time's image as category image,,,,
+Sundae,₱39,sundae,sundae.jpg,Creamy soft-serve topped with rich chocolate fudge sauce.
+Chocolate Cake,₱60,chocolate-cake,chocolate-cake.jpg,"Rich, moist chocolate layer cake finished with chocolate frosting and curls."
+Ice Cream ,₱25,ice-cream,ice-cream.jpg,Creamy scoop of sweet ice cream served in a dessert cup with wafer and fruit garnish.

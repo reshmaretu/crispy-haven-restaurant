@@ -1,0 +1,139 @@
+name: crispy-haven-test
+
+version: "3.8"
+
+services:
+  test-erpnext-db:
+    image: mariadb:11.8
+    container_name: test-erpnext-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${TEST_MARIADB_ROOT_PASSWORD:?Missing TEST_MARIADB_ROOT_PASSWORD}
+      MYSQL_DATABASE: erpnext_test
+      MYSQL_USER: erpnext
+      MYSQL_PASSWORD: ${TEST_MARIADB_PASSWORD:?Missing TEST_MARIADB_PASSWORD}
+    volumes:
+      - test-erpnext-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h localhost -u root -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - test-net
+
+  test-erpnext-backend:
+    image: crispy-haven-erpnext-hrms:v16.36.0
+    container_name: test-erpnext-backend
+    volumes:
+      - recovered-test-sites:/home/frappe/frappe-bench/sites
+    environment:
+      ERPNT_URL: http://test-erpnext-backend:8000
+      ERPNT_SITE: test
+      ERPNEXT_API_KEY: ${TEST_ERPNEXT_API_KEY:?Missing TEST_ERPNEXT_API_KEY}
+      ERPNEXT_API_SECRET: ${TEST_ERPNEXT_API_SECRET:?Missing TEST_ERPNEXT_API_SECRET}
+      JWT_SECRET: ${TEST_JWT_SECRET:?Missing TEST_JWT_SECRET}
+      JWT_ISSUER: crispy-haven-test
+      JWT_KEY: crispy-haven-test
+      ERPNEXT_WAREHOUSE: ${TEST_ERPNEXT_WAREHOUSE:-Main Kitchen - CH}
+    healthcheck:
+      test: ["CMD-SHELL", "bench --site test list-apps >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+    networks:
+      - test-net
+    depends_on:
+      test-erpnext-db:
+        condition: service_healthy
+      test-payment-locks:
+        condition: service_healthy
+
+  test-erpnext-frontend:
+    image: crispy-haven-erpnext-hrms:v16.36.0
+    container_name: test-erpnext-frontend
+    command: ["nginx-entrypoint.sh"]
+    ports:
+      - "127.0.0.1:8088:8080"
+    environment:
+      BACKEND: test-erpnext-backend:8000
+      SOCKETIO: test-erpnext-backend:8000
+      NGINX_LISTEN_PORT: 8080
+      FRAPPE_SITE_NAME_HEADER: test
+    volumes:
+      - recovered-test-sites:/home/frappe/frappe-bench/sites
+    networks:
+      - test-net
+    depends_on:
+      test-erpnext-backend:
+        condition: service_healthy
+
+  test-kong:
+    image: kong:3.6
+    container_name: test-kong
+    entrypoint: ["/bin/sh", "/kong/start-kong-test.sh"]
+    environment:
+      KONG_DATABASE: off
+      KONG_DECLARATIVE_CONFIG: /tmp/kong.test.yml
+      TEST_JWT_SECRET: ${TEST_JWT_SECRET:?Missing TEST_JWT_SECRET}
+    ports:
+      - "127.0.0.1:8002:8000"
+    volumes:
+      - ../dev-backend/infrastructure/kong/kong.test.template.yml:/kong/kong.test.template.yml:ro
+      - ../dev-backend/infrastructure/kong/start-kong-test.sh:/kong/start-kong-test.sh:ro
+    networks:
+      - test-net
+    depends_on:
+      test-adapter:
+        condition: service_started
+
+  test-adapter:
+    build:
+      context: ../dev-backend/adapter
+      dockerfile: Dockerfile
+    container_name: test-adapter
+    environment:
+      PORT: 3001
+      REDIS_URL: redis://test-payment-locks:6379
+      UNPAID_ORDER_TTL_MINUTES: 10
+      ERPNEXT_URL: ${TEST_ERPNEXT_URL:?Missing TEST_ERPNEXT_URL}
+      ERPNEXT_FRONTEND_URL: ${TEST_ERPNEXT_FRONTEND_URL:-http://test-erpnext-frontend:8080}
+      APPROVED_IMAGE_PROXY_HOSTNAMES: ${TEST_APPROVED_IMAGE_PROXY_HOSTNAMES:-test-erpnext-frontend}
+      ERPNEXT_SITE: ${TEST_ERPNEXT_SITE:?Missing TEST_ERPNEXT_SITE}
+      ERPNEXT_API_KEY: ${TEST_ERPNEXT_API_KEY:?Missing TEST_ERPNEXT_API_KEY}
+      ERPNEXT_API_SECRET: ${TEST_ERPNEXT_API_SECRET:?Missing TEST_ERPNEXT_API_SECRET}
+      JWT_SECRET: ${TEST_JWT_SECRET:?Missing TEST_JWT_SECRET}
+      JWT_ISSUER: crispy-haven-test
+      JWT_KEY: crispy-haven-test
+      ERPNEXT_WAREHOUSE: ${TEST_ERPNEXT_WAREHOUSE:-Main Kitchen - CH}
+    networks:
+      - test-net
+    depends_on:
+      test-erpnext-backend:
+        condition: service_healthy
+      test-payment-locks:
+        condition: service_healthy
+
+  test-payment-locks:
+    image: redis:7-alpine
+    container_name: test-payment-locks
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - test-net
+
+networks:
+  test-net:
+    driver: bridge
+
+volumes:
+  test-erpnext-db-data:
+  test-payment-lock-data:
+  recovered-test-sites:
+    external: true
+    name: d2a6b0f8292335b86ab3dfd1b6ad69b87c6a9a2f791abaeeb2032d35bb317ea5

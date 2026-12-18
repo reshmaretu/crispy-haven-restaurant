@@ -13,7 +13,7 @@ Component owner: **Christian Dwayne Caubat — sign-off blank**
 ## Evidence locations and naming
 
 - **System Screens:** clean full-browser System Screens (maximized app browser, no DevTools; browser chrome and taskbar retained) are stored in the app root status-board-screens/ and mirrored under docs/system-screens/status-board/.
-- **Screenshot evidence:** request/response proof belongs in apps/status-board/docs/screenshot-evidence/. Capture the full desktop with DevTools open on the Network tab, the actual relevant request selected, its response/details visible, and the Windows taskbar clock visible. Only native DevTools Network screenshots belong in this folder; deployment captures, test-run captures, diagnostic Console captures, and clean app screens are stored separately. These are separate images; never copy a System Screen into Screenshot Evidence. A clean app-only screenshot does not satisfy a DevTools Network evidence requirement.
+- **Screenshot evidence:** qualifying current DevTools Network captures are mirrored in the flat repository-wide docs/screenshot-evidence/ directory. The original app-local docs/screenshot-evidence/ copy is retained for app ownership; do not create per-app subfolders under the root evidence directory. Capture the full desktop with DevTools Network selected, the actual request selected, response/details visible, and the Windows taskbar clock visible. Deployment, installation, clean System Screens, test-run captures, and Console diagnostics remain distinct evidence types and must not be relabeled as Network proof.
 - Use lowercase, hyphen-separated filenames matching the test ID and scenario. Only link files that exist; pending evidence stays marked pending.
 
 ## System Screens (fixture UI captures)
@@ -24,7 +24,7 @@ Component owner: **Christian Dwayne Caubat — sign-off blank**
 ## Required DevTools screenshot evidence
 
 
-- `sb-04-order-status.png` — historical DevTools Network capture exists; fresh current-source retest pending
+- sb-04-order-status.png - fresh current-source DevTools Network capture recorded 2026-12-18; response was HTTP 200 with an empty orders array; mirrored at ../../../docs/screenshot-evidence/sb-04-order-status.png
 - `sb-07-reconnect.png` and `sb-07-reconnect-2.png` — historical DevTools Network captures exist; fresh current-source retest pending
 
 ## Verification environment and run instructions
@@ -73,10 +73,10 @@ not upgrade a pending or simulated test to a pass.
 | SB-01 | Clean dependency install | `npm ci` in clean copy | No lockfile drift or install error | Console log | — | Passed — fresh repo |
 | SB-02 | Unit tests | `npm test` | 3/3 pass | Test log | — | Passed — 3/3 Laptop A rerun 2026-12-18 |
 | SB-03 | Production build | `npm run build` | `dist` generated | Build log | — | Passed — fresh repo |
-| SB-04 | Public projection | Load status board through Kong | Only approved public fields appear | DevTools Network capture: `sb-04-order-status.png` | `screenshot-evidence/sb-04-order-status.png` | Historical capture exists; current upstream freshness and cross-app propagation remain unverified |
+- sb-04-order-status.png - fresh current-source DevTools Network capture recorded 2026-12-18; response was HTTP 200 with an empty orders array; mirrored at ../../../docs/screenshot-evidence/sb-04-order-status.png
 | SB-05 | Status columns | Inject pending/preparing/ready/completed rows | Correct column mapping | Browser screenshot | — | Passed — component |
 | SB-06 | Invalid source | Return malformed/stale source | Fail closed; no empty-board success | Browser screenshot | — | Passed — component |
-| SB-07 | Reconnect/poll | Disconnect and reconnect | Polling via `GET /status` recovers without exposing private fields; SSE is not currently used | DevTools Network captures: `sb-07-reconnect.png`, `sb-07-reconnect-2.png` | `screenshot-evidence/sb-07-reconnect.png` + `screenshot-evidence/sb-07-reconnect-2.png` | Historical reconnect captures exist; current backend recovery and cross-app propagation remain unverified |
+| SB-07 | Reconnect/poll | Disconnect and reconnect | Polling via GET /status recovers without exposing private fields; SSE is not currently used | Historical DevTools Network captures: sb-07-reconnect.png, sb-07-reconnect-2.png | ../../../docs/screenshot-evidence/sb-07-reconnect.png + ../../../docs/screenshot-evidence/sb-07-reconnect-2.png | Historical captures only; current backend recovery and cross-app propagation remain unverified |
 | SB-08 | Responsive layout | 390px and 1440px viewports | Display remains readable | Historical responsive capture | `test-evidence/sb-08-responsive-layout.png` | Historical UI capture; rerun against current source pending |
 | SB-09 | Separate-machine install | Install from fresh repository | `npm ci`, tests, build pass | 12 screenshot set | — | Pending |
 | SB-10 | Shared backend | Use backend laptop's Kong URL | Public status updates across devices | Deployment log/screenshot | — | Pending |

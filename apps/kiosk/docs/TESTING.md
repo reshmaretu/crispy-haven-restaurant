@@ -36,7 +36,7 @@ The fresh-repository result proves local clean install/test/build only.
 ## Evidence locations and naming
 
 - **System Screens:** clean full-browser System Screens (maximized app browser, no DevTools; browser chrome and taskbar retained) are stored in the app root kiosk-screens/ and mirrored under docs/system-screens/kiosk/.
-- **Screenshot evidence:** request/response proof belongs in apps/kiosk/docs/screenshot-evidence/. Capture the full desktop with DevTools open on the Network tab, the actual relevant request selected, its response/details visible, and the Windows taskbar clock visible. Only native DevTools Network screenshots belong in this folder; deployment captures, test-run captures, diagnostic Console captures, and clean app screens are stored separately. These are separate images; never copy a System Screen into Screenshot Evidence. A clean app-only screenshot does not satisfy a DevTools Network evidence requirement.
+- **Screenshot evidence:** qualifying current DevTools Network captures are mirrored in the flat repository-wide docs/screenshot-evidence/ directory. The original app-local docs/screenshot-evidence/ copy is retained for app ownership; do not create per-app subfolders under the root evidence directory. Capture the full desktop with DevTools Network selected, the actual request selected, response/details visible, and the Windows taskbar clock visible. Deployment, installation, clean System Screens, test-run captures, and Console diagnostics remain distinct evidence types and must not be relabeled as Network proof.
 - Use lowercase, hyphen-separated filenames matching the test ID and scenario. Only link files that exist; pending evidence stays marked pending.
 
 ## System Screens (fixture UI captures)
@@ -47,7 +47,7 @@ The fresh-repository result proves local clean install/test/build only.
 ## Required DevTools screenshot evidence
 
 
-- ki-04-menu-and-categories.png — pending fresh DevTools capture
+- ki-04-menu-and-categories.png - fresh live DevTools Network capture recorded 2026-12-18; mirrored at ../../../docs/screenshot-evidence/ki-04-menu-and-categories.png
 - ki-05-order-created.png — pending fresh DevTools capture
 - ki-06-offline-queue-replay.png — pending fresh DevTools capture
 
@@ -90,7 +90,7 @@ not upgrade a pending or simulated test to a pass.
 | KI-01 | Clean dependency install | `npm ci` in clean copy | No lockfile drift or install error | Console log | — | Passed — fresh repo |
 | KI-02 | Unit tests | `npm test` | 62/62 pass | Test log | — | Passed — Laptop A rerun 2026-12-18 |
 | KI-03 | Production build | `npm run build` | `dist` generated | `ki-02-kiosk-tests.png` | — | Passed on 2026-12-16 — fresh repo |
-| KI-04 | Menu and categories | Load menu through Kong | Approved products/categories and images render | Live menu probe + UI observation | — | Passed — live menu recheck 2026-12-17; matching DevTools capture pending |
+| KI-04 | Menu and categories | Load menu through Kong | Approved products/categories and images render | Live Laptop C Kong GET /api/v1/menu returned 200; 8 categories, 47 menu items; product image requests returned 200 | ../../../docs/screenshot-evidence/ki-04-menu-and-categories.png | Passed - fresh live UI + selected DevTools GET/response captured 2026-12-18 |
 | KI-05 | Order creation | Create Dine-in with optional T07 table and Take Out | Server-priced order and public reference returned; Dine-in table persists in ERPNext; Take-out has no table; idempotent replay rejects changed table labels | Browser screenshot + ERPNext order | — | Pending live |
 | KI-06 | Offline queue | Disconnect, submit, reconnect | Browser outbox replays `POST /orders` once with the original client reference; successful sync replaces the estimate with ERPNext total/currency; permanent 4xx rejection is surfaced; 5xx or missing total remains pending; `/offline/operations` is not used | Browser screenshot + network trace | — | Pending live |
 | KI-07 | Retry conflict | Reuse client reference with changed payload | Conflict is surfaced, no duplicate order | Browser screenshot | — | Pending live |

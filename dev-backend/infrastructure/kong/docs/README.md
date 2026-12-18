@@ -331,3 +331,25 @@ shared-live bind address is configurable; the default remains loopback.
 ```
 
 Use [TESTING.md](TESTING.md) for the matrix and screenshot checklist.
+
+## E-Wallet status route — additive live reconciliation (2026-12-18)
+
+The Adapter registers `GET /api/v1/demo/payment-attempts/:attemptId/status`. The declarative Kong route is `demo-payment-status` in `dev-backend/infrastructure/kong/kong.local.yml`:
+
+- Service: `crispy-haven-api` (Adapter, internal port 3000).
+- Path: `~/api/v1/demo/payment-attempts/[^/]+/status$`.
+- Methods: `GET`, `OPTIONS`.
+- `strip_path=false`.
+- Route-scoped `rate-limiting`: 60 requests/minute, `policy=local`.
+
+The live Kong PostgreSQL database was missing this route. On 2026-12-18 only the missing route and its route-scoped rate-limit plugin were added through the loopback-only Admin API. Existing routes and plugins were not replaced. A non-mutating GET with a synthetic attempt identifier and no capability returned the Adapter's expected `401 INVALID_CAPABILITY`, confirming route matching without creating or looking up a payment attempt. No payment was initiated.
+
+### Safe reconciliation procedure
+
+1. Confirm the exact Compose project is `crispy-haven-application` and the Compose file is `dev-backend/infrastructure/compose/application.yaml`.
+2. Read the Kong Admin API route list on loopback and check both the route name and matching regex path. If it already exists, verify its service, methods, path, strip setting, and plugin instead of creating a duplicate.
+3. If absent, POST only the route to `/services/crispy-haven-api/routes`; then POST only the rate-limiting plugin to `/routes/{route-id}/plugins`.
+4. Re-read the route, service and plugin; then issue a safe no-capability GET probe. Expect the Adapter capability-denial response, not a Kong 404.
+5. Confirm the pre-existing payment routes are still present.
+
+Do **not** rerun `scripts/infra/import-kong-config.ps1` against a partial live database: its safety guard intentionally refuses partial route sets. Do not delete routes or replace the full Kong configuration to repair one missing route. Keep the Admin API bound to loopback and never publish port 8004.

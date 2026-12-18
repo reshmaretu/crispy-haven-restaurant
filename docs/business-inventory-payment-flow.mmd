@@ -1,0 +1,62 @@
+flowchart TB
+  subgraph ORDER["1. Order capture and reservation"]
+    K["Customer Kiosk"] -->|Order + idempotency reference| G["Kong Gateway"]
+    G --> A["Node / Express Adapter"]
+    A --> F["Frappe + Crispy Haven app"]
+    F --> SO["ERPNext Sales Order"]
+    SO -->|Submit with reserve_stock| SRE["Stock Reservation Entry"]
+    SO --> DB[("MariaDB — authoritative business records")]
+    SRE --> DB
+  end
+
+  subgraph PAY["2. Cashier and payment"]
+    C["Cashier POS"] -->|Cashier session + order| G
+    G --> A
+    A --> F
+    F -->|Cash payment| PE["ERPNext Payment Entry"]
+    F -->|Isolated demo only| PA["Payment Attempt"]
+    PA --> CARD["Simulated Card outcome"]
+    PA --> QR["E-Wallet QR + per-attempt capability"]
+    QR --> POLL["Status polling through Kong"]
+    PE --> DB
+    PA --> DB
+  end
+
+  subgraph KITCHEN["3. Kitchen, inventory issue, and fulfilment"]
+    KDS["Kitchen Display System"] -->|Accept / checklist / reject| G
+    G --> A
+    A --> F
+    F -->|Accept paid order| RELEASE["Release this order's reservation"]
+    RELEASE --> MI["ERPNext Material Issue"]
+    MI --> BIN["Warehouse stock decreases"]
+    BIN --> DB
+    F --> SI["ERPNext Sales Invoice"]
+    SI --> DB
+    KDS -->|READY / handover state| G
+    G --> A
+    A --> F
+    F --> BOARD["Order Status Board"]
+    F --> C
+  end
+
+  subgraph REPLENISH["4. Inventory replenishment"]
+    SUP["Supplier / purchasing"] --> PR["ERPNext Purchase Receipt"]
+    PR --> WH["Warehouse on-hand stock increases"]
+    WH --> DB
+    WH -->|Available quantity| SO
+  end
+
+  subgraph EXPIRY["5. Unpaid expiry and cancellation"]
+    SCH["Frappe Scheduler — every minute"] --> Q["Redis job queue"]
+    Q --> W["Background worker"]
+    W --> F
+    F -->|10-minute unpaid TTL| EX["Expiry / void / rejection workflow"]
+    EX --> RH["Scoped internal reservation-release helper"]
+    RH --> SRE
+    EX -->|Cancel eligible Sales Order| SO
+  end
+
+  style DB fill:#eef2ff,stroke:#4f46e5,stroke-width:2px
+  style F fill:#ecfdf5,stroke:#059669,stroke-width:2px
+  style RH fill:#fff7ed,stroke:#c2410c,stroke-width:2px
+  style PA fill:#fdf2f8,stroke:#be185d,stroke-width:2px

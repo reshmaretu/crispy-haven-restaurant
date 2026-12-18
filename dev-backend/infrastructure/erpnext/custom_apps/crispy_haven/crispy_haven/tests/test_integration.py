@@ -4,12 +4,79 @@ import frappe
 from frappe.tests.utils import load_test_records_for
 from frappe.utils import add_days, nowdate
 
-from erpnext.accounts.doctype.account.test_account import create_account
 from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
-from erpnext.selling.doctype.customer.test_customer import make_customer
 from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
-from erpnext.stock.doctype.item.test_item import make_item
-from erpnext.stock.doctype.warehouse.test_warehouse import create_warehouse
+
+
+def make_customer(customer_name):
+    if not frappe.db.exists("Customer", customer_name):
+        frappe.get_doc(
+            {
+                "doctype": "Customer",
+                "customer_name": customer_name,
+                "customer_type": "Company",
+                "customer_group": "All Customer Groups",
+                "territory": "All Territories",
+            }
+        ).insert(ignore_permissions=True)
+    return customer_name
+
+
+def make_item(item_code, extra=None):
+    if frappe.db.exists("Item", item_code):
+        return frappe.get_doc("Item", item_code)
+    values = {
+        "doctype": "Item",
+        "item_code": item_code,
+        "item_name": item_code,
+        "item_group": "All Item Groups",
+        "stock_uom": "Nos",
+        "is_stock_item": 1,
+        "is_sales_item": 1,
+        "is_purchase_item": 1,
+    }
+    values.update(extra or {})
+    item = frappe.get_doc(values)
+    item.insert(ignore_permissions=True)
+    return item
+
+
+def create_warehouse(warehouse_name, company):
+    abbr = frappe.db.get_value("Company", company, "abbr")
+    warehouse_name_full = f"{warehouse_name} - {abbr}"
+    if frappe.db.exists("Warehouse", warehouse_name_full):
+        return warehouse_name_full
+    parent = f"_Test Warehouse Group - {abbr}"
+    if not frappe.db.exists("Warehouse", parent):
+        parent = f"All Warehouses - {abbr}"
+    frappe.get_doc(
+        {
+            "doctype": "Warehouse",
+            "warehouse_name": warehouse_name,
+            "company": company,
+            "parent_warehouse": parent,
+            "is_group": 0,
+        }
+    ).insert(ignore_permissions=True)
+    return warehouse_name_full
+
+
+def create_account(account_name, account_type, company, parent_account):
+    abbr = frappe.db.get_value("Company", company, "abbr")
+    account_name_full = f"{account_name} - {abbr}"
+    if frappe.db.exists("Account", account_name_full):
+        return account_name_full
+    frappe.get_doc(
+        {
+            "doctype": "Account",
+            "account_name": account_name,
+            "company": company,
+            "parent_account": parent_account,
+            "account_type": account_type,
+            "is_group": 0,
+        }
+    ).insert(ignore_permissions=True)
+    return account_name_full
 
 
 def make_sales_order(**args):
@@ -44,6 +111,15 @@ def make_sales_order(**args):
 class TestERPNextIntegration(TestCase):
     @classmethod
     def setUpClass(cls):
+        if not frappe.db.exists("Warehouse Type", "Transit"):
+            frappe.get_doc(
+                {
+                    "doctype": "Warehouse Type",
+                    "name": "Transit",
+                    "description": "Goods in transit",
+                }
+            ).insert(ignore_permissions=True)
+
         if not frappe.db.exists("Company", "_Test Company"):
             company = next(
                 record
@@ -51,7 +127,9 @@ class TestERPNextIntegration(TestCase):
                 if record.get("company_name") == "_Test Company"
             )
             company.pop("default_holiday_list", None)
-            frappe.get_doc(company).insert()
+            company["country"] = "Philippines"
+            company["default_currency"] = "PHP"
+            frappe.get_doc(company).insert(ignore_permissions=True)
 
         if not frappe.db.exists("Price List", "_Test Price List"):
             frappe.get_doc(
@@ -63,6 +141,24 @@ class TestERPNextIntegration(TestCase):
                     "buying": 0,
                 }
             ).insert()
+
+        if not frappe.db.exists("Customer Group", "All Customer Groups"):
+            frappe.get_doc(
+                {
+                    "doctype": "Customer Group",
+                    "customer_group_name": "All Customer Groups",
+                    "is_group": 1,
+                }
+            ).insert(ignore_permissions=True)
+
+        if not frappe.db.exists("Territory", "All Territories"):
+            frappe.get_doc(
+                {
+                    "doctype": "Territory",
+                    "territory_name": "All Territories",
+                    "is_group": 1,
+                }
+            ).insert(ignore_permissions=True)
 
         if not frappe.db.exists("Customer", "_Test Customer"):
             make_customer("_Test Customer")

@@ -120,3 +120,8 @@ not upgrade a pending or simulated test to a pass.
 - Production build: **passed** (npm run build, Vite 6.4.6).
 - Playwright browser suite: **10/10 passed** on the complete repeat run (`npx playwright test --workers=1`), covering desktop mouse and Pixel 7 touch emulation. An earlier full rerun had one transient Pixel 7 drag/modal timeout (9/10); the isolated failing case then passed, and the complete repeat passed 10/10. Keep the touch-drag interaction under observation until a further stable run.
 - API behavior is intercepted by the test suite; this does not prove live kitchen queue, checklist persistence, acceptance, READY, or rejection against ERPNext. Existing pending live checks and DevTools Network screenshot requirements remain pending.
+
+## Backend remediation handoff — 2026-12-18
+
+- KD-06 checklist/READY and KD-08 rejection remain **pending live ERPNext verification**. The kitchen rejection-without-advance path now uses the internal reservation-release helper in source, while rejection with an advance retains its existing reconciliation path.
+- The source fix has not been deployed to the live application stack. Do not use the protected order `SAL-ORD-2026-00003` for KDS or expiry testing. Continue the existing KD-IDs with a new disposable order after deployment and operator approval; no new screenshots were captured.

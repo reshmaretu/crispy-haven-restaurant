@@ -99,3 +99,8 @@ not upgrade a pending or simulated test to a pass.
 - Browser E2E: **passed** (npm run test:e2e); status projection and fail-closed UI used an isolated API mock.
 - This does not resolve the previously observed intermittent live GET /api/v1/status 503/stale-source issue or prove cross-app order propagation. Existing pending live checks and DevTools Network screenshot requirements remain pending.
 - Disposable Laptop A stack probe on 2026-12-18: Kong /health and /api/v1/menu returned HTTP 200; five consecutive read-only GET /api/v1/status requests returned HTTP 200 with an empty orders array. This confirms endpoint availability for that disposable stack only; it does not prove order propagation or the separate-machine deployment.
+
+## Backend remediation handoff — 2026-12-18
+
+- SB-07 current-backend recovery and SB-10 shared-backend/cross-app propagation remain **pending**. The unpaid-order scheduler is registered but dispatch/worker execution has not been verified; no live catch-up was run.
+- The source remediation has not been deployed and no order was created or changed during this remediation. Continue the existing SB-IDs with an approved disposable order after deployment; do not treat an empty status projection as propagation evidence. No new screenshot evidence was captured.

@@ -162,3 +162,9 @@ bank, or provider settlement.
 - Production build: **passed** (npm run build, Vite 6.4.6). Vite emitted a non-blocking warning that the main minified JS chunk is over 500 kB.
 - Playwright browser suite: **35/35 passed** (npm run test:e2e -- --workers=1).
 - The browser suite uses isolated/mocked API behavior for its UI contract checks; it does not prove live ERPNext payment, receipt, refund, or cross-device behavior. Existing pending live checks and DevTools Network screenshot requirements remain pending.
+
+## Backend remediation handoff — 2026-12-18
+
+- CH-06 Card and E-Wallet/Maya live behavior remains **pending**. The isolated Frappe demo settings and Kong status route are configured, but no payment attempt, QR issuance, simulated result, or status poll was initiated during remediation.
+- The Cash/SRE cancellation source fix is not yet deployed to the live application stack. Do not use existing order `SAL-ORD-2026-00003` for payment or expiry tests; it remains protected and unchanged.
+- Continue CH-04 through CH-13 using a new disposable order only after the source deployment gate is cleared and the Laptop A operator approves the live test. No new screenshot evidence was captured in this remediation.

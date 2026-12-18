@@ -4,7 +4,8 @@ param(
     [switch]$FrontendSmokeOnly,
     [switch]$AuditProbe,
     [switch]$ApiSurfaceProbe,
-    [switch]$ExternalReachabilityProbe
+    [switch]$ExternalReachabilityProbe,
+    [switch]$FrappeTestsOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,11 +13,14 @@ if ($StockValidationOnly -and $FrontendSmokeOnly) { throw 'Choose only one isola
 if ($AuditProbe -and ($StockValidationOnly -or $FrontendSmokeOnly)) { throw 'The audit probe requires full-cycle mode.' }
 if ($ApiSurfaceProbe -and ($StockValidationOnly -or $FrontendSmokeOnly)) { throw 'The API surface probe requires full-cycle mode.' }
 if ($ExternalReachabilityProbe -and ($StockValidationOnly -or $FrontendSmokeOnly)) { throw 'The external reachability probe requires full-cycle mode.' }
+if ($FrappeTestsOnly -and ($StockValidationOnly -or $FrontendSmokeOnly -or $AuditProbe -or $ApiSurfaceProbe -or $ExternalReachabilityProbe)) {
+    throw 'FrappeTestsOnly cannot be combined with other validation modes.'
+}
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $runId = [guid]::NewGuid().ToString('N').Substring(0, 10)
-$runMode = if ($StockValidationOnly) { 'stock-validation' } elseif ($FrontendSmokeOnly) { 'frontend-smoke' } else { 'full-cycle' }
+$runMode = if ($FrappeTestsOnly) { 'frappe-tests' } elseif ($StockValidationOnly) { 'stock-validation' } elseif ($FrontendSmokeOnly) { 'frontend-smoke' } else { 'full-cycle' }
 $project = "m5-$runMode-$runId"
-$site = if ($StockValidationOnly -or $FrontendSmokeOnly) { "m3-$runId.local" } else { "m5full-$runId.local" }
+$site = if ($FrappeTestsOnly) { "m5tests-$runId.local" } elseif ($StockValidationOnly -or $FrontendSmokeOnly) { "m3-$runId.local" } else { "m5full-$runId.local" }
 $runRoot = Join-Path $repoRoot "test-results\m5-$runMode\$runId"
 $logRoot = Join-Path $runRoot 'logs'
 $envPath = Join-Path $runRoot '.env'
@@ -247,6 +251,9 @@ try {
         & docker @script:composeArgs exec -T backend sh -c 'for app in frappe erpnext hrms; do echo "[$app]"; git -C "/home/frappe/frappe-bench/apps/$app" rev-parse HEAD 2>/dev/null || echo metadata-unavailable; git -C "/home/frappe/frappe-bench/apps/$app" status --porcelain 2>/dev/null || true; done'
     } | Out-Null
 
+    Invoke-Captured 'Set disposable site country default' 'test-country-default.log' {
+        & docker @script:composeArgs exec -T backend bench --site $site execute frappe.db.set_default --args "['country', 'Philippines']"
+    } | Out-Null
     Invoke-Captured 'Enable isolated Frappe tests' 'enable-tests.log' { & docker @script:composeArgs exec -T backend bench --site $site set-config allow_tests true } | Out-Null
     $testsOutput = Invoke-Captured 'Crispy Haven Frappe suite' 'frappe-app-tests.log' {
         & docker @script:composeArgs exec -T backend bench --verbose --site $site run-tests --app crispy_haven
@@ -274,7 +281,9 @@ try {
     }
 
     $prepareKwargs = "{'run_id': '$runId'}"
-    if ($StockValidationOnly) {
+    if ($FrappeTestsOnly) {
+        Write-Output 'Frappe application tests completed; skipping business/payment and browser workflow probes.'
+    } elseif ($StockValidationOnly) {
         Invoke-Captured 'Prepare isolated stock-test company and service identities' 'stock-company-fixtures.log' {
             & docker @script:composeArgs exec -T backend bench --site $site execute crispy_haven.tests.full_cycle_validation.prepare_full_cycle_fixtures --kwargs $prepareKwargs
         } | Out-Null

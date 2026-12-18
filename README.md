@@ -8,45 +8,128 @@ The Mermaid flow below is rendered directly by GitHub and Mermaid-enabled Markdo
 
 ```mermaid
 flowchart LR
-  subgraph A["Laptop A - Frontend host"]
-    K["Kiosk :5183"]
-    C["Cashier :5184"]
-    D["KDS :5185"]
-    S["Status Board :5186"]
-    AC["Admin Console :5187 (localhost only)"]
-    V["Vite /api proxy"]
+  subgraph A["Laptop A - Browser applications"]
+    K["Customer Kiosk"]
+    C["Cashier POS"]
+    D["Kitchen Display System"]
+    S["Order Status Board"]
+    V["Vite same-origin /api proxy"]
     K --> V
     C --> V
     D --> V
     S --> V
-    AC --> V
   end
-
-  subgraph G["Laptop C - Crispy Haven gateway only"]
-    KG["Kong CE 3.6 :8003"]
-    AD["Node / Express Adapter :3000 internal"]
-    PG[("PostgreSQL 15 - Kong config")]
-    RL[("Redis 7 - operational locks")]
+  subgraph G["Crispy Haven gateway - crispy-haven-application"]
+    KG["Kong CE 3.6 - proxy :8003"]
+    AD["Node / Express Adapter - internal :3000"]
+    PG[("PostgreSQL - Kong routes and plugins")]
+    RL[("Redis - Adapter operational locks")]
     KG --> AD
     KG --- PG
     AD --- RL
   end
-
-  subgraph B["Laptop B - ERPNext backend"]
-    FR["Frappe / ERPNext / HRMS / crispy_haven"]
-    WK["Scheduler / workers / WebSocket"]
-    MDB[("MariaDB 11.8 - site data")]
-    RC[("Redis - cache")]
-    RQ[("Redis - queue")]
-    FR --> MDB
-    FR --> RC
-    FR --> RQ
-    FR --- WK
+  subgraph B["Crispy Haven business backend - crispy-haven-frappe"]
+    FE["Frappe web / API"]
+    APP["Crispy Haven custom app"]
+    ERP["ERPNext business documents"]
+    MDB[("MariaDB - authoritative business data")]
+    RC[("Redis - Frappe cache")]
+    RQ[("Redis - background job queue")]
+    SCH["Scheduler"]
+    WK["Background workers"]
+    FE --> APP
+    APP --> ERP
+    ERP --> MDB
+    FE --> RC
+    SCH --> RQ
+    RQ --> WK
+    WK --> APP
   end
-
-  V -->|"HTTP(S) /api/v1"| KG
-  AD -->|"Server API - service credentials"| FR
+  subgraph PAY["Isolated payment demonstration"]
+    CARD["Simulated Card outcome"]
+    EW["E-Wallet QR / status polling"]
+    CAP["Per-attempt capability"]
+    CARD --> APP
+    EW --> CAP
+    CAP --> APP
+  end
+  subgraph AUTH["Authentication and authorization boundaries"]
+    JWT["Staff JWT - browser to Kong"]
+    SESS["Frappe staff session - cashier / kitchen actions"]
+    SVC["Adapter service API credential - server only"]
+    RES["Internal reservation-release helper"]
+    SRE[("Stock Reservation Entry")]
+    JWT --> KG
+    SESS --> APP
+    SVC --> APP
+    APP --> RES
+    RES -->|"scoped ignore_permissions"| SRE
+    SRE --> ERP
+  end
+  V -->|"HTTPS /api/v1"| KG
+  AD -->|"server-to-server API"| FE
+  APP -->|"Sales Orders, Payment Entries, stock"| ERP
+  APP -->|"isolated demo settings + server-side outcome"| PAY
 ```
+
+### Business, inventory, and payment lifecycle
+
+This second flow shows the business transaction path, including the authoritative ERPNext documents, inventory reservation and issue, purchase replenishment, Cashier payment, isolated Card/E-Wallet demonstration, and unpaid-order expiry. The editable source is [docs/business-inventory-payment-flow.mmd](docs/business-inventory-payment-flow.mmd).
+
+```mermaid
+flowchart TB
+  subgraph ORDER["1. Order capture and reservation"]
+    K["Customer Kiosk"] -->|"Order + idempotency reference"| G["Kong Gateway"]
+    G --> A["Node / Express Adapter"]
+    A --> F["Frappe + Crispy Haven app"]
+    F --> SO["ERPNext Sales Order"]
+    SO -->|"Submit with reserve_stock"| SRE["Stock Reservation Entry"]
+    SO --> DB[("MariaDB — authoritative business records")]
+    SRE --> DB
+  end
+  subgraph PAY["2. Cashier and payment"]
+    C["Cashier POS"] -->|"Cashier session + order"| G
+    F -->|"Cash payment"| PE["ERPNext Payment Entry"]
+    F -->|"Isolated demo only"| PA["Payment Attempt"]
+    PA --> CARD["Simulated Card outcome"]
+    PA --> QR["E-Wallet QR + per-attempt capability"]
+    QR --> POLL["Status polling through Kong"]
+    PE --> DB
+    PA --> DB
+  end
+  subgraph KITCHEN["3. Kitchen, inventory issue, and fulfilment"]
+    KDS["Kitchen Display System"] -->|"Accept / checklist / reject"| G
+    F -->|"Accept paid order"| RELEASE["Release this order's reservation"]
+    RELEASE --> MI["ERPNext Material Issue"]
+    MI --> BIN["Warehouse stock decreases"]
+    BIN --> DB
+    F --> SI["ERPNext Sales Invoice"]
+    SI --> DB
+    F --> BOARD["Order Status Board"]
+    F --> C
+  end
+  subgraph REPLENISH["4. Inventory replenishment"]
+    SUP["Supplier / purchasing"] --> PR["ERPNext Purchase Receipt"]
+    PR --> WH["Warehouse on-hand stock increases"]
+    WH --> DB
+    WH -->|"Available quantity"| SO
+  end
+  subgraph EXPIRY["5. Unpaid expiry and cancellation"]
+    SCH["Frappe Scheduler — every minute"] --> Q["Redis job queue"]
+    Q --> W["Background worker"]
+    W --> F
+    F -->|"10-minute unpaid TTL"| EX["Expiry / void / rejection workflow"]
+    EX --> RH["Scoped internal reservation-release helper"]
+    RH --> SRE
+    EX -->|"Cancel eligible Sales Order"| SO
+  end
+  style DB fill:#eef2ff,stroke:#4f46e5,stroke-width:2px
+  style F fill:#ecfdf5,stroke:#059669,stroke-width:2px
+  style RH fill:#fff7ed,stroke:#c2410c,stroke-width:2px
+  style PA fill:#fdf2f8,stroke:#be185d,stroke-width:2px
+```
+
+**Business-data authority:** ERPNext documents persisted in MariaDB are the source of truth. The Adapter routes and coordinates API operations; it is not a parallel order, payment, or inventory ledger. Cash payment uses ERPNext Payment Entry. Card/E-Wallet are simulated only in the isolated demonstration environment. Inventory is reserved at Sales Order submission, issued through a standard Material Issue when Kitchen accepts, and replenished through standard Purchase Receipts.
 
 **Availability:** this is the intended topology, not a live-status indicator. If Laptop C or the Crispy Haven Kong/Adapter stack is offline, the frontends cannot reach ERPNext through Kong. Laptop C is shared hardware; other users' containers and workspaces are outside this project's scope.
 
@@ -61,6 +144,41 @@ flowchart LR
 | KDS | `apps/kds` | Grecko Casilang |
 | Status Board | `apps/status-board` | Christian Dwayne Caubat |
 | Restricted Admin Console | `apps/admin-console` | Designated Application Admin |
+
+## Remediation and live-readiness status — 2026-12-18
+
+Detailed operational evidence and safe deployment/reconciliation steps: [docs/OPERATIONS-REMEDIATION.md](docs/OPERATIONS-REMEDIATION.md).
+
+**GitHub source repository:** [reshmaretu/crispy-haven-restaurant](https://github.com/reshmaretu/crispy-haven-restaurant). Repository visibility is currently private; any public-visibility change remains pending.
+
+### Cash / Stock Reservation Entry boundary
+
+The custom app uses `_cancel_active_order_stock_reservations()` to select active reservations for the target Sales Order and `_cancel_order_stock_reservations()` to cancel them. The `ignore_permissions` flag is scoped to each reservation document and restored immediately. Cashier and Kitchen Staff are not granted direct Stock Reservation Entry write/create/submit/cancel/delete permissions. The helper is now used before expiry, cashier void, kitchen rejection without an advance, and order modification. Kitchen rejection with an advance retains its existing reconciliation path. Scheduled expiry now uses a per-order savepoint and rolls back the candidate before logging/re-raising an exception. The existing Adapter Service role permissions were not changed and require a separate least-privilege review.
+
+### Isolated payment demonstration
+
+Only the isolated Frappe site `site1.local` in Compose project `crispy-haven-frappe` is configured for demo payments:
+- `crispy_haven_demo_mode=true`
+- `crispy_haven_demo_environment=isolated`
+- `crispy_haven_demo_payment_scenario=success`
+- `crispy_haven_demo_adapter_user=shared-live-adapter@example.test`
+- A cryptographically random 64-byte capability secret is stored in the site configuration; its value is never printed, committed, or exposed to the frontend.
+
+The Adapter API key was matched to the service user's stored API key without displaying either credential, and a read-only ERPNext Item request succeeded. No Cash, Card, or E-Wallet payment was initiated. Successful live payment processing is not claimed.
+
+### Kong E-Wallet status route
+
+The live Kong database now has the additive `demo-payment-status` GET/OPTIONS route at `~/api/v1/demo/payment-attempts/[^/]+/status$`, `strip_path=false`, upstream `crispy-haven-api` at Adapter port 3000, with a route-scoped local limit of 60 requests/minute. A non-mutating probe reached the Adapter and returned its expected capability-denial response. The route is also declared in `dev-backend/infrastructure/kong/kong.local.yml`. Do not rerun the full Kong import script against a partial live database; reconcile this route additively.
+
+### Unpaid-order scheduler
+
+The expiry method imports and its one-minute Scheduled Job Type remains registered. Its last execution was unrecorded and dispatch/worker execution remains unverified. Three overdue submitted orders were identified without processing them. The Frappe scheduler container is currently intentionally stopped to prevent automatic expiry/catch-up while overdue unpaid orders are reviewed. Do not restart it or manually invoke the expiry job until the protected order and other overdue orders have been deliberately reviewed.
+
+### Deployment and verification gate
+
+The current Frappe runtime reports Frappe 16.65.0, ERPNext 16.63.0, and HRMS 16.60.3. On 2026-12-18, the Adapter image was rebuilt and its container recreated; the Frappe custom image was rebuilt and the backend, frontend, queue-short, queue-long, and websocket containers were recreated. Adapter health returned HTTP 200; Frappe ping returned HTTP 200; backend and frontend health checks are healthy; all installed apps were confirmed. The deployed custom-app `api.py` SHA-256 matches the repository source. Kong remains healthy and its demo payment-status route returned the expected `401 INVALID_CAPABILITY` for a synthetic GET without a capability. Compose configuration validated using the repository-root `.env`; secret values were not displayed. No database migration, live payment, or expiry run was performed. The Frappe scheduler is intentionally stopped pending review of overdue unpaid orders.
+
+Adapter unit tests passed 169/169. The previously completed selected M5 test set passed 101/101; that result remains valid for its selected scope. Later expanded Frappe test attempts had 1 failure plus 3 errors, then 1 setup error; a third isolated rerun has no verified final summary. Do not claim the expanded Frappe suite passed. Browser E2E, live ERPNext payment verification, and Laptop A Cashier retesting remain pending. The protected order `SAL-ORD-2026-00003` remains custom restaurant status `Awaiting Payment`, total ₱333.00, with `advance_paid=0`; its ERPNext Sales Order status is `To Deliver and Bill`. It was not used for payment, expiry, cancellation, or testing. Project-isolation disclosure: a Crispy Haven Kiosk dependency-install hook unexpectedly emitted a Byte Bistro asset path and hash-match result. The install was stopped immediately. No intentional Byte Bistro deployment, write, container, database, or restart operation was performed; the hook's asset access/check means I cannot claim Byte Bistro was never accessed. No further Byte Bistro inspection was performed.
 
 ## Development live runbook
 
@@ -1205,20 +1323,13 @@ and shutdown instructions are in
 [Public demo checkout access](docs/DEMO-PUBLIC-ACCESS.md).
 ## Proof of Deployment on a Separate Machine
 
-The separate-machine proof remains pending. The project document contains six
-deployment placeholder images, one per component. Replace each only after the
-applicable deployment is separately authorized.
+The separate-machine proof remains pending. Existing deployment captures are stored in `docs/screenshot-evidence/`; they are not a substitute for new presentation-machine proof. Update or add evidence only after the applicable deployment is separately authorized.
 
-| Component | Placeholder |
-|---|---|
-| Kong + Adapter | `docs/screenshot-evidence/deployment-proof/ka.png` |
-| Frappe/ERPNext custom app | `docs/screenshot-evidence/deployment-proof/er.png` |
-| Kiosk | `docs/screenshot-evidence/deployment-proof/ki.png` |
-| Cashier | `docs/screenshot-evidence/deployment-proof/ch.png` |
-| KDS | `docs/screenshot-evidence/deployment-proof/kd.png` |
-| Status Board | `docs/screenshot-evidence/deployment-proof/sb.png` |
+**Deployment screenshot evidence folder:** `docs/screenshot-evidence/`
 
-Each placeholder must show the component's install and deployment proof,
+Separate-machine deployment proof remains pending until the required hostname/IP, timestamp, service state, URL/API response, and redacted logs are captured on the presentation setup.
+
+Each new proof capture must show the component's install and deployment,
 including hostname/IP, timestamp, service status, URL/API response, and
 redacted logs.
 

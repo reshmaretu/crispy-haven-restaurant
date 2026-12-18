@@ -49,6 +49,14 @@ service mutation.
 | KA-27 | Application-first deployment | `deploy.ps1 -ApplicationFirst` or component scripts | Infrastructure-only Kong/Adapter starts first, ERPNext starts second, and the application stack is rechecked after credential integration | Deployment output | — | Implemented; live clean-state execution pending |
 | KA-28 | Adapter CORS configuration | `CH_ALLOWED_ORIGINS` with the four frontends on a remote laptop | Kong and the Adapter accept only the configured origins plus the documented loopback origins | Unit/config + HTTP evidence | — | Automated parsing added; physical-origin verification pending |
 
+## 2026-12-18 remediation verification
+
+- Adapter Node suite: **169/169 passed** after dependency installation (`npm ci` followed by `npm test`). This is a local Adapter test suite; its ERPNext responses are mocked.
+- Live Kong Admin API inspection confirmed the existing payment routes and the missing status route. Only `demo-payment-status` was added, with GET/OPTIONS, the expected regex path, `strip_path=false`, and a route-scoped 60/minute local rate limit.
+- Safe no-capability status probe returned the Adapter's `401 INVALID_CAPABILITY` response through Kong. This proves route matching only; it does not prove E-Wallet QR generation, callback/result submission, polling with a valid capability, or payment success.
+- The Adapter API key hash matched the stored API key on `shared-live-adapter@example.test`; a read-only ERPNext Item request succeeded. Credential values were not displayed.
+- No live payment, new order, or expiry job was run. The Frappe source fix is not deployed because the application Compose environment has required secret variables resolving as empty.
+
 ## How to run verification
 
 Run against the integrated development environment on the dev machine: the

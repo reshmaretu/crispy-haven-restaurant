@@ -22,43 +22,68 @@ Editable Mermaid source: [architecture-diagram.mmd](architecture-diagram.mmd). R
 
 ```mermaid
 flowchart LR
-  subgraph A["Laptop A — Frontend host"]
-    K["Kiosk · Vite :5183"]
-    C["Cashier · Vite :5184"]
-    D["KDS · Vite :5185"]
-    S["Status Board · Vite :5186"]
-    AC["Admin Console - Vite :5187 (localhost only)"]
-    V["Vite /api proxy"]
+  subgraph A["Laptop A — Browser applications"]
+    K["Customer Kiosk"]
+    C["Cashier POS"]
+    D["Kitchen Display System"]
+    S["Order Status Board"]
+    V["Vite same-origin /api proxy"]
     K --> V
     C --> V
     D --> V
     S --> V
-    AC --> V
   end
-  subgraph G["Laptop C — Crispy Haven gateway only"]
-    KG["Kong CE 3.6 · proxy :8003"]
-    AD["Node / Express Adapter · internal :3000"]
-    PG[("PostgreSQL 15 · Kong config")]
-    RL[("Redis 7 · operational locks")]
+  subgraph G["Crispy Haven gateway — crispy-haven-application"]
+    KG["Kong CE 3.6 — proxy :8003"]
+    AD["Node / Express Adapter — internal :3000"]
+    PG[("PostgreSQL — Kong routes and plugins")]
+    RL[("Redis — Adapter operational locks")]
     KG --> AD
     KG --- PG
     AD --- RL
   end
-  subgraph B["Laptop B — ERPNext backend"]
-    FE["Frappe frontend :8081"]
-    FR["Frappe / ERPNext / HRMS / crispy_haven"]
-    WK["Scheduler · workers · WebSocket"]
-    MDB[("MariaDB 11.8")]
-    RC[("Redis · cache")]
-    RQ[("Redis · queue")]
-    FE --> FR
-    FR --> MDB
-    FR --> RC
-    FR --> RQ
-    FR --- WK
+  subgraph B["Crispy Haven business backend — crispy-haven-frappe"]
+    FE["Frappe web / API"]
+    APP["Crispy Haven custom app"]
+    ERP["ERPNext business documents"]
+    MDB[("MariaDB — authoritative business data")]
+    RC[("Redis — Frappe cache")]
+    RQ[("Redis — background job queue")]
+    SCH["Scheduler"]
+    WK["Background workers"]
+    FE --> APP
+    APP --> ERP
+    ERP --> MDB
+    FE --> RC
+    SCH --> RQ
+    RQ --> WK
+    WK --> APP
   end
-  V -->|"HTTP(S) /api/v1"| KG
-  AD -->|"server-to-server API · service credentials"| FR
+  subgraph PAY["Isolated payment demonstration"]
+    CARD["Simulated Card outcome"]
+    EW["E-Wallet QR / status polling"]
+    CAP["Per-attempt capability"]
+    CARD --> APP
+    EW --> CAP
+    CAP --> APP
+  end
+  subgraph AUTH["Authentication and authorization boundaries"]
+    JWT["Staff JWT — browser to Kong"]
+    SESS["Frappe staff session — cashier / kitchen actions"]
+    SVC["Adapter service API credential — server only"]
+    RES["Internal reservation-release helper"]
+    SRE[("Stock Reservation Entry")]
+    JWT --> KG
+    SESS --> APP
+    SVC --> APP
+    APP --> RES
+    RES -->|"scoped ignore_permissions"| SRE
+    SRE --> ERP
+  end
+  V -->|"HTTPS /api/v1"| KG
+  AD -->|"server-to-server API"| FE
+  APP -->|"Sales Orders, Payment Entries, stock"| ERP
+  APP -->|"isolated demo settings + server-side outcome"| PAY
 ```
 
 ## Request and data flow
@@ -121,7 +146,7 @@ No paid custom domain is required for the December 19 demo. Topology B separates
 - **A named Cloudflare Tunnel with a stable custom hostname:** requires a domain managed through Cloudflare DNS. Because a paid domain is out of scope, this is not selected.
 - Any tunnel only forwards to a running origin. It does not keep a powered-off laptop, stopped Cashier preview, stopped Kong/Adapter, or stopped ERPNext stack available.
 - Neither public tunnel exposes Kong, Kong Admin, Adapter, Frappe, MariaDB, or Redis. Do not expose Vite development servers or the Kong Admin API as production services. A production deployment should serve built frontend assets behind a controlled web server/reverse proxy and protect staff routes with authentication/access policy.
-- Laptop C remains off-limits for remote inspection or configuration. Tunnel setup is on Laptop A only.
+- Laptop C is shared/borrowed hardware. Only positively identified Crispy Haven resources may be inspected or operated with the Crispy Haven owner's authorization; every other user's containers, workspaces, files and services remain out of scope. Tunnel setup remains on Laptop A only.
 
 See [Public demo checkout access](DEMO-PUBLIC-ACCESS.md) for the LAN routing, optional Tailscale path, start/stop commands, and demo limitations.
 
@@ -148,6 +173,31 @@ See [Public demo checkout access](DEMO-PUBLIC-ACCESS.md) for the LAN routing, op
 - The Admin Console binds to loopback only; Kong verifies its JWT, the Adapter revalidates the Frappe session and exact application role, and the Frappe method independently rejects disabled users, platform Administrator identities, and users with additional application roles.
 - The `Crispy Haven Application Admin` role has no Desk access or DocType permissions; the initial dashboard is read-only and exposes only aggregate counts and a limited public-reference projection.
 - Card and E-Wallet flows are simulations; they do not represent real acquirer authorization or settlement.
+- The Frappe demonstration site `site1.local` is explicitly configured with `crispy_haven_demo_mode=true`, `crispy_haven_demo_environment=isolated`, `crispy_haven_demo_payment_scenario=success`, and the verified Adapter service identity. Its 64-byte capability secret is stored only in the site configuration and is never returned to a browser or written to documentation/logs. No payment was initiated during this remediation.
+- The Adapter API key was verified against the API key stored on `shared-live-adapter@example.test` without displaying the credential; a read-only Item resource request succeeded.
+
+Detailed current deployment, test, and operational handoff: [OPERATIONS-REMEDIATION.md](OPERATIONS-REMEDIATION.md).
+
+## Stock Reservation Entry authorization boundary
+
+- Cashier and Kitchen Staff do not receive direct Stock Reservation Entry write, create, submit, cancel or delete permissions. No role permissions were expanded during remediation.
+- The custom app's internal `_cancel_active_order_stock_reservations()` helper selects only active Stock Reservation Entries for the target Sales Order and delegates to `_cancel_order_stock_reservations()`.
+- The permission bypass is set only on each reservation document while its internal `cancel()` runs, then restored. The Sales Order's public API authorization and existing actor/session checks remain in force.
+- Expiry, cashier void, kitchen rejection without an advance, and order modification now use this internal boundary before the generic Sales Order cancellation or item replacement path. Kitchen rejection with an advance retains its existing reservation reconciliation path.
+- Scheduled expiry now creates a per-order database savepoint and rolls back that candidate before logging/re-raising an exception, preventing a caught reservation failure from leaving partial reservation/status writes.
+- The existing Adapter Service role's broad Stock Reservation Entry permissions were not changed; they remain a separate least-privilege review item.
+
+## Isolated payment demonstration configuration
+
+The only configured demonstration site is `site1.local` in the positively identified `crispy-haven-frappe` development Compose project. The Card/E-Wallet demo flags and scenario are site-scoped; the Adapter identity is `shared-live-adapter@example.test`. The capability secret is stored in the Frappe site configuration, not in frontend build variables. The QR flow exposes only a per-attempt capability, never the server secret. Non-isolated environments must continue to reject simulated payment operations. No live Card or E-Wallet attempt has been performed or verified.
+
+## Kong E-Wallet status route
+
+The live Kong database now contains the additive `demo-payment-status` GET/OPTIONS route for `~/api/v1/demo/payment-attempts/[^/]+/status$`, with `strip_path=false`, upstream service `crispy-haven-api` at Adapter port 3000, and a route-scoped local rate limit of 60 requests/minute. The route is also present in `dev-backend/infrastructure/kong/kong.local.yml`. Live reconciliation must remain additive: inspect the exact route first, create only if absent, attach the route-scoped plugin, then verify the route and unrelated payment routes. Do not rerun the full Kong import script against a partial live database.
+
+## Expiry scheduler status — 2026-12-18
+
+The expiry method imports and its one-minute Scheduled Job Type is registered and not stopped. The scheduler process is running and reports active; however, the observed job has no recorded last execution, the inspected queues and failed-job registries were empty, and no matching expiry Error Log was found. Three overdue orders were selected by the same UTC timestamp filter. Scheduler dispatch/worker execution remains unverified. Do not manually run the expiry method or trigger catch-up against the live site.
 
 ## Verification status (2026-12-17)
 
@@ -166,7 +216,7 @@ See [Public demo checkout access](DEMO-PUBLIC-ACCESS.md) for the LAN routing, op
 - Disposable ERPNext tests passed: order validation 28/28, Decision 94 reconciliation 38/38, payment-attempt API 28/28, payment-operation helpers 7/7 (101 total). Python AST parsing passed; `bench migrate` completed in the isolated audit site with the new Sales Order table-number field included in the `after_migrate` custom-field setup. The optional Frappe Flow hook logged a missing `ps` executable warning but did not fail migration or tests.
 - Tailscale Funnel on Laptop A port 10000 and Cloudflare Quick Tunnel both passed an external HTTPS round-trip to a temporary loopback test responder. The responder was stopped immediately after the check.
 - The Cashier build embeds the Tailscale Funnel URL. The Cashier preview server is not running, so the public tunnel URLs do not currently serve the app. Start preview only after Laptop B/C redeployment and private API routing are verified.
-- Laptop B and Laptop C have not been accessed or redeployed. The two-machine GitHub update/redeployment gate remains pending.
+- On 2026-12-18, Laptop B and Laptop C were accessed only for positively identified Crispy Haven resources. The missing Kong status route was added and the isolated Frappe demo configuration was updated. Application source changes have not been deployed; no live application image was rebuilt and no application container was restarted. Laptop A's remaining browser acceptance and separate-machine proof remain pending.
 
 ## Related documentation
 

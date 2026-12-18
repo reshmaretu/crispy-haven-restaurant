@@ -113,3 +113,8 @@ not upgrade a pending or simulated test to a pass.
 - Unit tests: **62/62 passed** (npm test).
 - Browser E2E: **passed** (npm run test:e2e); full order flow used an isolated API mock and is not live-backend proof.
 - The rerun did not perform live order creation, offline replay against ERPNext, payment settlement, or cross-device propagation. Existing pending live checks and DevTools Network screenshot requirements remain pending.
+
+## Backend remediation handoff — 2026-12-18
+
+- Continue KI-05 order creation, KI-06 offline replay, KI-07 retry conflict, and KI-11 shared-backend verification. These remain **pending live verification**; the menu GET probe is not order-creation evidence.
+- The backend source remediation is not yet deployed. Do not create a live test order during this remediation and do not use `SAL-ORD-2026-00003`; wait for the Laptop A operator's deployment/test approval. No new screenshot evidence was captured.

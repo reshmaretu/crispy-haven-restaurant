@@ -1027,6 +1027,7 @@ class TestOrderModification(TestCase):
         with (
             patch("crispy_haven.api._require_actor"),
             patch("crispy_haven.api._lock_sales_order", return_value=order),
+            patch("crispy_haven.api._cancel_active_order_stock_reservations") as cancel_reservations,
             patch("crispy_haven.api._sales_order_advance_amount", return_value=0),
             patch("crispy_haven.api._serialize_order", return_value={"id": order.name}),
             patch("crispy_haven.api._refresh_order_reserved_quantities"),
@@ -1046,5 +1047,6 @@ class TestOrderModification(TestCase):
         self.assertEqual(len(order.items), 1)
         self.assertEqual(order.items[0].reserve_stock, 0)
         self.assertTrue(order.flags.ignore_permissions)
-        order.cancel_stock_reservation_entries.assert_called_once_with(notify=False)
+        cancel_reservations.assert_called_once_with(order)
+        order.cancel_stock_reservation_entries.assert_not_called()
         record_event.assert_called_once()

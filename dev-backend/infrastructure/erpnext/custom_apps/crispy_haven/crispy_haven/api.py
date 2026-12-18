@@ -1897,6 +1897,8 @@ def reject_order(sales_order, reason, idempotency_key, actor_user):
         frappe.throw(_("The order cannot be rejected in its current state."), frappe.ValidationError)
     advance_amount = _sales_order_advance_amount(order.name)
 
+    if advance_amount <= 0:
+        _cancel_active_order_stock_reservations(order)
     order.db_set(
         {
             "custom_ch_restaurant_status": "Rejected",
@@ -2199,6 +2201,7 @@ def void_order(sales_order, reason, idempotency_key, actor_user):
         frappe.throw(_("An order cannot be voided after Kitchen acceptance."))
     _assert_cancellation_has_no_submitted_advance(order)
 
+    _cancel_active_order_stock_reservations(order)
     order.db_set("custom_ch_restaurant_status", "Voided", update_modified=False)
     order.flags.ch_cancellation_reason = "cashier_void"
     order.flags.ignore_permissions = True
@@ -2266,6 +2269,7 @@ def modify_order(sales_order, items, actor_user):
         for row in order.items
         if row.is_stock_item and row.warehouse
     }
+    _cancel_active_order_stock_reservations(order)
     order.set("items", [])
     for requested in items:
         order.append(
@@ -2286,7 +2290,6 @@ def modify_order(sales_order, items, actor_user):
         frappe.throw(_("Paid orders may only be modified when the payable total remains unchanged."))
 
     order.flags.ignore_permissions = True
-    order.cancel_stock_reservation_entries(notify=False)
     order.flags.ignore_validate_update_after_submit = True
     order.save(ignore_permissions=True)
     _refresh_order_reserved_quantities(order, previous_stock_bins)
@@ -2798,6 +2801,8 @@ def expire_unpaid_orders():
         limit_page_length=200,
     )
     for candidate in candidates:
+        savepoint = f"ch_expiry_{hashlib.sha256(candidate.name.encode('utf-8')).hexdigest()[:16]}"
+        frappe.db.savepoint(savepoint)
         try:
             order = _lock_sales_order(candidate.name)
             if order.docstatus == 1 and order.custom_ch_restaurant_status == "Awaiting Payment":
@@ -2811,6 +2816,9 @@ def expire_unpaid_orders():
                 if _is_expired(order):
                     _expire_order(order)
         except Exception:
+            # Scheduler jobs catch per-order errors and otherwise the worker would
+            # commit any earlier reservation/status writes from this candidate.
+            frappe.db.rollback(save_point=savepoint)
             frappe.log_error(
                 title=f"Crispy Haven expiry failed for {candidate.name}",
                 message=frappe.get_traceback(),
@@ -3077,6 +3085,22 @@ def _cancel_order_stock_reservations(order, reservation_rows):
         order.update_reserved_qty()
     finally:
         order.flags.ignore_permissions = previous_ignore_permissions
+
+
+def _cancel_active_order_stock_reservations(order):
+    """Release only this Sales Order's active reservations through the internal boundary."""
+    reservations = frappe.get_all(
+        "Stock Reservation Entry",
+        filters={
+            "voucher_type": "Sales Order",
+            "voucher_no": order.name,
+            "docstatus": 1,
+        },
+        fields=["name"],
+    )
+    if reservations:
+        _cancel_order_stock_reservations(order, reservations)
+    return len(reservations)
 
 
 def _prepare_sales_invoice(sales_order, demo_order, sales_order_doc=None):
@@ -3747,6 +3771,7 @@ def _expire_order(order):
     _expire_pending_demo_attempts(order)
     if _has_unresolved_payment_attempt(order.name):
         frappe.throw(_("An order with an unresolved payment operation cannot expire or release its reservation."))
+    _cancel_active_order_stock_reservations(order)
     order.db_set("custom_ch_restaurant_status", "Expired", update_modified=False)
     order.flags.ch_cancellation_reason = "unpaid_expiry"
     order.flags.ignore_permissions = True

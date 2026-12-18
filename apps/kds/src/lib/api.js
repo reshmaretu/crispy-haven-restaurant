@@ -9,11 +9,13 @@ export class ApiError extends Error {
   }
 }
 
-// JWT lives in memory only (same as legacy): a refresh returns staff to login.
-const SESSION_TTL_MS = 30 * 60 * 1000;
+// JWT lives in memory only; refresh before the Adapter's 15-minute access-token expiry.
+// Adapter access tokens expire after 15 minutes; refresh two minutes before that.
+const SESSION_TTL_MS = 15 * 60 * 1000;
 const REFRESH_SKEW_MS = 2 * 60 * 1000;
 
 let session = { token: null, user: null, expiresAt: 0 };
+let refreshPromise = null;
 export const UNAUTHORIZED_EVENT = "crispy-haven:unauthorized";
 
 function clearSession() {
@@ -30,15 +32,23 @@ function applySession(nextToken, nextUser, expiresAt = Date.now() + SESSION_TTL_
 async function refreshSessionIfNeeded() {
   if (!session.token) return;
   if (Date.now() < session.expiresAt - REFRESH_SKEW_MS) return;
+  if (refreshPromise) return refreshPromise;
 
-  try {
-    const result = await request("POST", "/auth/refresh", { retryOnUnauthorized: false, skipRefresh: true });
-    const nextExpiresAt = result?.expiresAt ? Number(result.expiresAt) : Date.now() + SESSION_TTL_MS;
-    applySession(result?.token || session.token, session.user, nextExpiresAt);
-  } catch (error) {
-    clearSession();
-    throw error;
-  }
+  const tokenBeingRefreshed = session.token;
+  refreshPromise = (async () => {
+    try {
+      const result = await request("POST", "/auth/refresh", { retryOnUnauthorized: false, skipRefresh: true });
+      if (session.token !== tokenBeingRefreshed) return;
+      const nextExpiresAt = result?.expiresAt ? Number(result.expiresAt) : Date.now() + SESSION_TTL_MS;
+      applySession(result?.token || tokenBeingRefreshed, session.user, nextExpiresAt);
+    } catch (error) {
+      if (session.token === tokenBeingRefreshed) clearSession();
+      throw error;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
 }
 
 async function request(method, path, { body, query, signal, skipAuth = false, skipRefresh = false, retryOnUnauthorized = true } = {}) {

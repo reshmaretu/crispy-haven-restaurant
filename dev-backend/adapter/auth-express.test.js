@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import express from "express";
 import { test } from "node:test";
-import { auth } from "./auth.js";
+import { auth, roles } from "./auth.js";
 import {
   configureFrappeSessionStore
 } from "./frappe-session-store.js";
@@ -89,11 +89,12 @@ test("Express auth-route harness mirrors canonical login, refresh, and logout re
 
     if (parsedUrl.pathname === "/api/method/login") {
       const { usr } = JSON.parse(options.body);
-      return frappeResponse(
-        200,
-        {},
-        usr === "cashier@example.com" ? "cashier-session-secret" : "staff-session-secret"
-      );
+      const sid = usr === "cashier@example.com"
+        ? "cashier-session-secret"
+        : usr === "admin@example.com"
+          ? "admin-session-secret"
+          : "staff-session-secret";
+      return frappeResponse(200, {}, sid);
     }
     if (parsedUrl.pathname === "/api/resource/User/staff%40example.com") {
       return frappeResponse(200, {
@@ -113,10 +114,22 @@ test("Express auth-route harness mirrors canonical login, refresh, and logout re
         }
       });
     }
+    if (parsedUrl.pathname === "/api/resource/User/admin%40example.com") {
+      return frappeResponse(200, {
+        data: {
+          name: "admin@example.com",
+          full_name: "Application Admin",
+          roles: [{ role: "Crispy Haven Application Admin" }]
+        }
+      });
+    }
     if (parsedUrl.pathname === "/api/method/crispy_haven.api.get_adapter_roles") {
-      const roles = options.headers?.Cookie === "sid=cashier-session-secret"
+      const cookie = options.headers?.Cookie;
+      const roles = cookie === "sid=cashier-session-secret"
         ? ["Cashier"]
-        : ["Kitchen Staff"];
+        : cookie === "sid=admin-session-secret"
+          ? ["Crispy Haven Application Admin"]
+          : ["Kitchen Staff"];
       return frappeResponse(200, { message: roles });
     }
     if (parsedUrl.pathname === "/api/method/logout") {
@@ -148,10 +161,13 @@ test("Express auth-route harness mirrors canonical login, refresh, and logout re
   const app = express();
   app.use(express.json());
   app.post("/api/v1/auth/login", login);
-  app.post("/api/v1/auth/refresh", auth(), refresh);
-  app.post("/api/v1/auth/logout", auth(), logout);
+  app.post("/api/v1/auth/refresh", auth(roles.authenticated), refresh);
+  app.post("/api/v1/auth/logout", auth(roles.authenticated), logout);
   app.post("/api/v1/orders/pay", auth(["cashier"]), async (req, res) => {
     res.json(await payOrder(req.body || {}, req.user));
+  });
+  app.get("/api/v1/admin/overview", auth(roles.administrator), (req, res) => {
+    res.json({ role: req.user.role });
   });
   app.patch("/api/v1/orders/:id", auth(), async (req, res) => {
     res.json({
@@ -301,6 +317,55 @@ test("Express auth-route harness mirrors canonical login, refresh, and logout re
       headers: { Authorization: `Bearer ${refreshBody.token}` }
     });
     assert.equal(revokedRefreshResponse.status, 401);
+
+    const adminLoginResponse = await clientFetch(`${baseUrl}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "admin@example.com", password: "test-password" })
+    });
+    assert.equal(adminLoginResponse.status, 200);
+    const adminLoginBody = await adminLoginResponse.json();
+    assert.equal(adminLoginBody.user.role, "administrator");
+
+    const adminOverviewResponse = await clientFetch(`${baseUrl}/api/v1/admin/overview`, {
+      headers: { Authorization: `Bearer ${adminLoginBody.token}` }
+    });
+    assert.equal(adminOverviewResponse.status, 200);
+    assert.deepEqual(await adminOverviewResponse.json(), { role: "administrator" });
+
+    const adminPaymentResponse = await clientFetch(`${baseUrl}/api/v1/orders/pay`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${adminLoginBody.token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ order_id: "SO-PAY", payment_type: "Cash" })
+    });
+    assert.equal(adminPaymentResponse.status, 403);
+
+    const adminRefreshResponse = await clientFetch(`${baseUrl}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adminLoginBody.token}` }
+    });
+    assert.equal(adminRefreshResponse.status, 200);
+    const adminRefreshBody = await adminRefreshResponse.json();
+
+    const adminLogoutResponse = await clientFetch(`${baseUrl}/api/v1/auth/logout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adminRefreshBody.token}` }
+    });
+    assert.equal(adminLogoutResponse.status, 200);
+    const adminLogoutRequest = frappeRequests.find(({ url, options }) =>
+      url.pathname === "/api/method/logout" &&
+      options.headers?.Cookie === "sid=admin-session-secret"
+    );
+    assert.equal(adminLogoutRequest.options.headers.Cookie, "sid=admin-session-secret");
+
+    const revokedAdminRefresh = await clientFetch(`${baseUrl}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adminRefreshBody.token}` }
+    });
+    assert.equal(revokedAdminRefresh.status, 401);
   } finally {
     globalThis.fetch = originalFetch;
     await close(server);

@@ -8,6 +8,7 @@ from crispy_haven.api import (
     accept_order,
     _find_sales_invoice_for_operation,
     _find_stock_entry_for_operation,
+    _finalize_payment_entry,
     _notify_reconciliation_user,
     _record_event,
     _require_actor,
@@ -133,6 +134,225 @@ class TestDecision94Reconciliation(TestCase):
                 lock_order.assert_not_called()
         finally:
             frappe.session.user = previous
+
+    def test_payment_reconciliation_cannot_reopen_a_rejected_order(self):
+        order = frappe._dict(
+            {
+                "name": "SO-REJECTED-TEST",
+                "docstatus": 1,
+                "custom_ch_restaurant_status": "Rejected",
+                "custom_ch_demo_payment": 0,
+                "custom_ch_payment_attempt": "PAY-REJECTED-TEST",
+            }
+        )
+        attempt = frappe._dict(
+            {
+                "name": "PAY-REJECTED-TEST",
+                "status": "Outcome Unknown",
+                "is_simulated": 0,
+                "payment_method": "Cash",
+                "failure_reason": None,
+            }
+        )
+        with (
+            patch("crispy_haven.api._require_reconciliation_user", return_value="owner@example.test"),
+            patch("crispy_haven.api._lock_sales_order", return_value=order),
+            patch("crispy_haven.api.frappe.get_doc", return_value=attempt),
+            patch("crispy_haven.api._find_payment_entry_for_operation") as find_entry,
+        ):
+            with self.assertRaises(frappe.ValidationError):
+                reconcile_payment_outcome(
+                    sales_order=order.name,
+                    decision="CONFIRM_AUTHORITATIVE_ADVANCE",
+                    evidence_reference="ERPNext/PayEntry/TEST",
+                    reason="state guard test",
+                )
+        find_entry.assert_not_called()
+        self.assertEqual(order.custom_ch_restaurant_status, "Rejected")
+
+    def test_acceptance_reconciliation_cannot_reopen_a_rejected_order(self):
+        order = frappe._dict(
+            {
+                "name": "SO-REJECTED-ACCEPTANCE",
+                "docstatus": 1,
+                "custom_ch_restaurant_status": "Rejected",
+                "custom_ch_acceptance_status": "Outcome Unknown",
+                "items": [],
+            }
+        )
+        with (
+            patch("crispy_haven.api._require_reconciliation_user", return_value="owner@example.test"),
+            patch("crispy_haven.api._lock_sales_order", return_value=order),
+            patch("crispy_haven.api._find_stock_entry_for_operation") as find_issue,
+            patch("crispy_haven.api._find_sales_invoice_for_operation") as find_invoice,
+        ):
+            with self.assertRaises(frappe.ValidationError):
+                reconcile_acceptance_outcome(
+                    sales_order=order.name,
+                    decision="CONFIRM_AUTHORITATIVE_ACCEPTANCE",
+                    evidence_reference="ERPNext/StockEntry/TEST",
+                    reason="state guard test",
+                )
+        find_issue.assert_not_called()
+        find_invoice.assert_not_called()
+        self.assertEqual(order.custom_ch_restaurant_status, "Rejected")
+
+    def test_payment_finalization_rejects_simulated_attempt(self):
+        order = frappe._dict(
+            {
+                "name": "SO-DEMO-FINALIZE",
+                "docstatus": 1,
+                "custom_ch_restaurant_status": "Awaiting Payment",
+                "custom_ch_demo_payment": 1,
+            }
+        )
+        attempt = frappe._dict(
+            {
+                "name": "PAY-DEMO-FINALIZE",
+                "status": "Simulated",
+                "is_simulated": 1,
+                "payment_method": "E-Wallet",
+            }
+        )
+        with self.assertRaises(frappe.ValidationError):
+            _finalize_payment_entry(attempt, order, frappe._dict(), "cashier@example.test")
+        self.assertEqual(order.custom_ch_restaurant_status, "Awaiting Payment")
+
+    def test_cash_payment_finalization_requires_method_and_account_parity(self):
+        order = frappe._dict(
+            {
+                "name": "SO-CASH-PARITY",
+                "docstatus": 1,
+                "custom_ch_restaurant_status": "Awaiting Payment",
+                "custom_ch_demo_payment": 0,
+                "customer": "Walk-in Kiosk Customer",
+                "company": "Crispy Haven - CH",
+            }
+        )
+        order.db_set = Mock()
+        attempt = frappe._dict(
+            {
+                "name": "PAY-CASH-PARITY",
+                "status": "Pending",
+                "is_simulated": 0,
+                "payment_method": "Cash",
+                "amount": 100,
+                "accounting_operation_id": "OP-CASH-PARITY",
+                "accounting_retry_count": 0,
+                "idempotency_key": "cash-parity-test-001",
+                "resolved_at": None,
+            }
+        )
+        attempt.save = Mock()
+        payment_entry = frappe._dict(
+            {
+                "name": "PE-CASH-PARITY",
+                "docstatus": 1,
+                "payment_type": "Receive",
+                "party_type": "Customer",
+                "party": order.customer,
+                "company": order.company,
+                "mode_of_payment": "Card",
+                "paid_to": "Cash - CH",
+                "custom_ch_demo_payment": 0,
+                "custom_ch_payment_attempt": attempt.name,
+                "custom_ch_payment_operation_key": "OP-CASH-PARITY:0",
+                "paid_amount": 100,
+                "received_amount": 100,
+            }
+        )
+        with (
+            patch("crispy_haven.api._get_payment_account", return_value="Cash - CH"),
+            patch("crispy_haven.api._payment_entry_sales_order_allocation", return_value=100),
+            patch("crispy_haven.api._record_event"),
+            patch("crispy_haven.api.frappe.db.commit") as commit,
+        ):
+            with self.assertRaises(frappe.ValidationError):
+                _finalize_payment_entry(attempt, order, payment_entry, "cashier@example.test")
+
+        self.assertEqual(attempt.status, "Outcome Unknown")
+        self.assertEqual(attempt.payment_entry, payment_entry.name)
+        attempt.save.assert_called_once_with(ignore_permissions=True)
+        order.db_set.assert_not_called()
+        commit.assert_called_once_with()
+
+    def test_cash_payment_finalization_accepts_only_exact_verified_advance(self):
+        order = frappe._dict(
+            {
+                "name": "SO-CASH-VALID",
+                "docstatus": 1,
+                "custom_ch_restaurant_status": "Awaiting Payment",
+                "custom_ch_demo_payment": 0,
+                "customer": "Walk-in Kiosk Customer",
+                "company": "Crispy Haven - CH",
+            }
+        )
+        order.db_set = Mock()
+        attempt = frappe._dict(
+            {
+                "name": "PAY-CASH-VALID",
+                "status": "Pending",
+                "is_simulated": 0,
+                "payment_method": "Cash",
+                "amount": 100,
+                "accounting_operation_id": "OP-CASH-VALID",
+                "accounting_retry_count": 0,
+                "idempotency_key": "cash-valid-test-001",
+                "resolved_at": None,
+            }
+        )
+        attempt.save = Mock()
+        payment_entry = frappe._dict(
+            {
+                "name": "PE-CASH-VALID",
+                "docstatus": 1,
+                "payment_type": "Receive",
+                "party_type": "Customer",
+                "party": order.customer,
+                "company": order.company,
+                "mode_of_payment": "Cash",
+                "paid_to": "Cash - CH",
+                "custom_ch_demo_payment": 0,
+                "custom_ch_payment_attempt": attempt.name,
+                "custom_ch_payment_operation_key": "OP-CASH-VALID:0",
+                "paid_amount": 100,
+                "received_amount": 100,
+            }
+        )
+        with (
+            patch("crispy_haven.api._get_payment_account", return_value="Cash - CH"),
+            patch("crispy_haven.api._payment_entry_sales_order_allocation", return_value=100),
+            patch("crispy_haven.api._serialize_payment_attempt", return_value={"status": "Confirmed"}),
+            patch("crispy_haven.api._record_event"),
+        ):
+            result = _finalize_payment_entry(attempt, order, payment_entry, "cashier@example.test")
+
+        self.assertEqual(result, {"status": "Confirmed"})
+        self.assertEqual(attempt.status, "Confirmed")
+        attempt.save.assert_called_once_with(ignore_permissions=True)
+        order.db_set.assert_called_once()
+        self.assertEqual(order.db_set.call_args.args[0]["custom_ch_restaurant_status"], "Awaiting Kitchen")
+
+    def test_confirmed_payment_replay_cannot_reopen_rejected_order(self):
+        order = frappe._dict(
+            {
+                "name": "SO-REJECTED-REPLAY",
+                "docstatus": 1,
+                "custom_ch_restaurant_status": "Rejected",
+                "custom_ch_demo_payment": 0,
+            }
+        )
+        attempt = frappe._dict(
+            {
+                "name": "PAY-REJECTED-REPLAY",
+                "status": "Confirmed",
+                "is_simulated": 0,
+                "payment_method": "Cash",
+            }
+        )
+        with self.assertRaises(frappe.ValidationError):
+            _finalize_payment_entry(attempt, order, frappe._dict(), "cashier@example.test")
+        self.assertEqual(order.custom_ch_restaurant_status, "Rejected")
 
     def test_reconciliation_rejects_platform_privilege_roles(self):
         previous = frappe.session.user

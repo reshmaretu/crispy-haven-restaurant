@@ -23,7 +23,10 @@ export function newClientRef(c = globalThis.crypto) {
 
 const DEFINITE_REJECTION = new Set([400, 409, 422]);
 export const classifyError = (err) =>
-  err && DEFINITE_REJECTION.has(err.status) ? STATUS.REJECTED : STATUS.UNKNOWN;
+  err?.code === "OFFLINE_QUEUE_STORAGE_UNAVAILABLE" ||
+  (err && DEFINITE_REJECTION.has(err.status))
+    ? STATUS.REJECTED
+    : STATUS.UNKNOWN;
 
 export function attemptReducer(state, action) {
   const base = state && typeof state === "object" ? state : initialAttempt();
@@ -39,6 +42,21 @@ export function attemptReducer(state, action) {
       };
     case "CONFIRMED":
       return { ...base, status: STATUS.CONFIRMED, clientRef: null, order: action.order, error: "" };
+    case "SYNCED":
+      if (base.status !== STATUS.CONFIRMED || !base.order?.isQueued) return base;
+      return {
+        ...base,
+        order: { ...base.order, ...action.order, isQueued: false },
+        error: ""
+      };
+    case "QUEUE_REJECTED":
+      if (base.status !== STATUS.CONFIRMED || !base.order?.isQueued) return base;
+      return {
+        ...base,
+        status: STATUS.REJECTED,
+        order: null,
+        error: action.error || "The server rejected this offline order. Please review it and try again."
+      };
     case "FAILED":
       if (base.status !== STATUS.SUBMITTING) return base;
       if (classifyError(action.error) === STATUS.REJECTED) {

@@ -103,6 +103,49 @@ def _require_reconciliation_user():
     return session_user
 
 
+def _assert_payment_reconciliation_state(attempt, order):
+    """Fail closed when a reconciliation could reopen or misclassify an order."""
+    if order.docstatus != 1:
+        frappe.throw(_("Only a submitted Sales Order can be reconciled."), frappe.ValidationError)
+    if attempt.is_simulated or attempt.payment_method != "Cash":
+        frappe.throw(
+            _("Simulated or non-Cash payment attempts cannot be reconciled as a real advance."),
+            frappe.ValidationError,
+        )
+    if order.custom_ch_demo_payment:
+        frappe.throw(
+            _("A simulated order cannot be reconciled as a real payment advance."),
+            frappe.ValidationError,
+        )
+
+    order_status = str(order.custom_ch_restaurant_status or "")
+    if attempt.status == "Confirmed":
+        if order_status not in {"Awaiting Payment", "Awaiting Kitchen", "Preparing", "Ready", "Completed"}:
+            frappe.throw(
+                _("A confirmed payment cannot reopen a rejected, voided, or expired order."),
+                frappe.ValidationError,
+            )
+        return
+
+    retryable_failure = (
+        attempt.status == "Failed"
+        and str(attempt.failure_reason or "").startswith("CONFIRMED_NON_COMMIT:")
+    )
+    if (
+        attempt.status not in {"Pending", "Outcome Unknown", "Retry Exhausted"}
+        and not retryable_failure
+    ):
+        frappe.throw(
+            _("This payment attempt is terminal or is not eligible for reconciliation."),
+            frappe.ValidationError,
+        )
+    if order_status != "Awaiting Payment":
+        frappe.throw(
+            _("Only an order still awaiting payment can have an unresolved advance reconciled."),
+            frappe.ValidationError,
+        )
+
+
 @frappe.whitelist(methods=["POST"])
 def reconcile_payment_outcome(
     sales_order,
@@ -129,12 +172,17 @@ def reconcile_payment_outcome(
     if not attempt_name:
         frappe.throw(_("This order has no Payment Attempt to reconcile."))
     attempt = frappe.get_doc("Payment Attempt", attempt_name, for_update=True)
+    _assert_payment_reconciliation_state(attempt, order)
+    if attempt.status == "Confirmed" and decision != "CONFIRM_AUTHORITATIVE_ADVANCE":
+        frappe.throw(
+            _("A confirmed payment cannot be changed back to an unknown outcome."),
+            frappe.ValidationError,
+        )
 
     if decision == "MARK_OUTCOME_UNKNOWN":
         attempt.status = "Outcome Unknown"
         attempt.failure_reason = "Reconciliation decision retained the outcome as unknown."
         attempt.save(ignore_permissions=True)
-        frappe.db.commit()
         _record_event(
             order,
             "payment_reconciliation_unknown",
@@ -145,6 +193,7 @@ def reconcile_payment_outcome(
             },
             reconciler,
         )
+        frappe.db.commit()
         return _serialize_payment_attempt(attempt)
 
     operation_key = f"{attempt.accounting_operation_id}:{int(attempt.accounting_retry_count or 0)}"
@@ -153,7 +202,6 @@ def reconcile_payment_outcome(
         attempt.status = "Outcome Unknown"
         attempt.failure_reason = "No submitted Payment Entry matched the authoritative operation identity."
         attempt.save(ignore_permissions=True)
-        frappe.db.commit()
         _record_event(
             order,
             "payment_reconciliation_rejected",
@@ -165,6 +213,7 @@ def reconcile_payment_outcome(
             },
             reconciler,
         )
+        frappe.db.commit()
         frappe.throw(_("No authoritative submitted advance was found; further action remains blocked."))
 
     result = _finalize_payment_entry(attempt, order, payment_entry, reconciler)
@@ -205,6 +254,23 @@ def reconcile_acceptance_outcome(
         frappe.throw(_("Unsupported acceptance reconciliation decision."))
 
     order = _lock_sales_order(sales_order)
+    if order.docstatus != 1 or order.custom_ch_restaurant_status != "Awaiting Kitchen":
+        frappe.throw(
+            _("Only an order awaiting kitchen acceptance can be reconciled."),
+            frappe.ValidationError,
+        )
+    acceptance_status = str(order.custom_ch_acceptance_status or "")
+    if decision == "CONFIRM_AUTHORITATIVE_ACCEPTANCE" and acceptance_status != "Outcome Unknown":
+        frappe.throw(
+            _("Only an acceptance with an unknown outcome can be authoritatively confirmed."),
+            frappe.ValidationError,
+        )
+    if decision == "MARK_OUTCOME_UNKNOWN" and acceptance_status not in {"Not Started", "Outcome Unknown"}:
+        frappe.throw(
+            _("This acceptance state is terminal or is not eligible for reconciliation."),
+            frappe.ValidationError,
+        )
+
     material_issue_key = f"{order.name}:material-issue"
     sales_invoice_key = f"{order.name}:sales-invoice"
     stock_items = [item for item in order.items if item.is_stock_item]
@@ -218,7 +284,6 @@ def reconcile_acceptance_outcome(
             },
             update_modified=False,
         )
-        frappe.db.commit()
         _record_event(
             order,
             "acceptance_reconciliation_unknown",
@@ -228,6 +293,7 @@ def reconcile_acceptance_outcome(
             },
             reconciler,
         )
+        frappe.db.commit()
         return _serialize_order(order)
 
     issue = _find_stock_entry_for_operation(material_issue_key)
@@ -243,6 +309,7 @@ def reconcile_acceptance_outcome(
             },
             reconciler,
         )
+        frappe.db.commit()
         frappe.throw(_("Authoritative acceptance evidence is incomplete or conflicts with the order items."))
 
     material_issue_error = _verify_material_issue(issue, order, stock_items) if stock_items else None
@@ -259,6 +326,7 @@ def reconcile_acceptance_outcome(
             },
             reconciler,
         )
+        frappe.db.commit()
         frappe.throw(_("Acceptance evidence conflicts: {0}").format(errors), frappe.ValidationError)
 
     if order.custom_ch_payment_attempt:
@@ -294,14 +362,17 @@ def reconcile_acceptance_outcome(
 
 
 @frappe.whitelist(methods=["POST"])
-def create_order(items, order_type, client_reference):
+def create_order(items, order_type, client_reference, table_number=None):
     frappe.has_permission("Sales Order", ptype="create", throw=True)
     if isinstance(items, str):
         items = frappe.parse_json(items)
     if isinstance(items, dict):
         items = [items]
     order_type = str(order_type or "")
+    table_number = str(table_number or "").strip().upper()
     client_reference = str(client_reference or "").strip()
+    if table_number and (order_type != "Dine-in" or not re.fullmatch(r"T[0-9]{2}", table_number)):
+        frappe.throw(_("Table number must use the format T07 and is only valid for Dine-in orders."))
     if not CLIENT_REFERENCE_RE.fullmatch(client_reference):
         frappe.throw(_("A valid unique client reference is required."))
     if order_type not in ("Dine-in", "Take-out"):
@@ -315,7 +386,7 @@ def create_order(items, order_type, client_reference):
     )
     if existing:
         existing_order = frappe.get_doc("Sales Order", existing)
-        if not _order_request_matches(existing_order, items, order_type):
+        if not _order_request_matches(existing_order, items, order_type, table_number):
             frappe.throw(
                 _("The client reference was already used for a different order request."),
                 frappe.ValidationError,
@@ -344,6 +415,7 @@ def create_order(items, order_type, client_reference):
                 "custom_ch_client_ref": client_reference,
                 "custom_ch_public_order_ref": secrets.token_urlsafe(16),
                 "custom_ch_order_type": order_type,
+                "custom_ch_table_number": table_number or None,
                 "custom_ch_restaurant_status": "Awaiting Payment",
             }
         )
@@ -392,7 +464,7 @@ def create_order(items, order_type, client_reference):
         )
         if existing:
             existing_order = frappe.get_doc("Sales Order", existing, for_update=True)
-            if not _order_request_matches(existing_order, items, order_type):
+            if not _order_request_matches(existing_order, items, order_type, table_number):
                 frappe.throw(
                     _("The client reference was already used for a different order request."),
                     frappe.ValidationError,
@@ -2227,6 +2299,69 @@ def modify_order(sales_order, items, actor_user):
 
 
 @frappe.whitelist(methods=["GET"])
+def get_application_admin_overview():
+    """Return a deliberately limited operational summary to the dedicated app-admin role."""
+    user = str(frappe.session.user or "").strip()
+    if not user or user in {"Guest", "Administrator"}:
+        frappe.throw(_("Application administrator access is required."), frappe.PermissionError)
+    if frappe.db.get_value("User", user, "enabled") != 1:
+        frappe.throw(_("Application administrator access is required."), frappe.PermissionError)
+    user_roles = set(frappe.get_roles(user) or [])
+    effective_roles = user_roles - {"All", "Guest"}
+    if effective_roles != {"Crispy Haven Application Admin"}:
+        frappe.throw(_("Application administrator access is required."), frappe.PermissionError)
+
+    statuses = ("Awaiting Payment", "Awaiting Kitchen", "Preparing", "Ready", "Completed", "Voided", "Expired", "Rejected")
+    application_order_filters = {
+        "custom_ch_client_ref": ["is", "set"],
+        "custom_ch_public_order_ref": ["is", "set"],
+        "docstatus": ["in", [1, 2]],
+        "company": COMPANY,
+        "set_warehouse": WAREHOUSE,
+    }
+    order_counts = {
+        status: frappe.db.count(
+            "Sales Order",
+            {**application_order_filters, "custom_ch_restaurant_status": status},
+        )
+        for status in statuses
+    }
+    payment_counts = {}
+    if frappe.db.exists("DocType", "Payment Attempt"):
+        for status in ("Initiated", "Pending", "Confirmed", "Simulated", "Failed", "Outcome Unknown", "Retry Exhausted", "Cancelled", "Expired"):
+            payment_counts[status] = frappe.db.count("Payment Attempt", {"status": status})
+
+    recent = frappe.get_all(
+        "Sales Order",
+        filters=application_order_filters,
+        fields=[
+            "custom_ch_public_order_ref",
+            "custom_ch_restaurant_status",
+            "transaction_date",
+            "grand_total",
+            "currency",
+        ],
+        order_by="creation desc",
+        limit_page_length=8,
+    )
+    return {
+        "generatedAt": frappe.utils.now_datetime().isoformat(),
+        "orders": {"total": sum(order_counts.values()), "byStatus": order_counts},
+        "paymentAttempts": payment_counts,
+        "recentOrders": [
+            {
+                "publicReference": row.get("custom_ch_public_order_ref") or "—",
+                "status": row.get("custom_ch_restaurant_status") or "—",
+                "date": str(row.get("transaction_date") or ""),
+                "total": row.get("grand_total"),
+                "currency": row.get("currency"),
+            }
+            for row in recent
+        ],
+    }
+
+
+@frappe.whitelist(methods=["GET"])
 def get_adapter_roles():
     user = frappe.session.user
     if (
@@ -2357,7 +2492,7 @@ def list_orders(actor_user, status=None, created_from=None, created_to=None,
                     "quantity": item.qty,
                     "rate": item.rate,
                 }
-                for item in order.items
+                for item in (order.get("items") or [])
             ],
         })
     next_cursor = (
@@ -2709,8 +2844,10 @@ def _validate_requested_items(items):
     return stock_by_item
 
 
-def _order_request_matches(order, items, order_type):
+def _order_request_matches(order, items, order_type, table_number=None):
     if order.get("custom_ch_order_type") != order_type:
+        return False
+    if str(order.get("custom_ch_table_number") or "") != str(table_number or ""):
         return False
     requested = sorted(
         (str(row.get("item_code") or "").strip(), flt(row.get("qty")))
@@ -3285,35 +3422,63 @@ def _verify_refund_payment_entry(payment_entry, credit_note, order, attempt, ref
 
 
 def _finalize_payment_entry(attempt, order, payment_entry, actor_user):
+    _assert_payment_reconciliation_state(attempt, order)
     already_confirmed = attempt.status == "Confirmed"
     amount = flt(attempt.amount)
+    expected_account = _get_payment_account(attempt.payment_method)
+    failure_reason = None
+
     if (
         payment_entry.docstatus != 1
         or payment_entry.payment_type != "Receive"
         or payment_entry.party_type != "Customer"
         or payment_entry.party != order.customer
         or payment_entry.company != order.company
+        or payment_entry.mode_of_payment != attempt.payment_method
+        or payment_entry.paid_to != expected_account
+        or bool(payment_entry.get("custom_ch_demo_payment"))
         or payment_entry.custom_ch_payment_attempt != attempt.name
-        or payment_entry.custom_ch_payment_operation_key != f"{attempt.accounting_operation_id}:{int(attempt.accounting_retry_count or 0)}"
+        or payment_entry.custom_ch_payment_operation_key
+        != f"{attempt.accounting_operation_id}:{int(attempt.accounting_retry_count or 0)}"
+        or flt(payment_entry.paid_amount, 6) != flt(amount, 6)
+        or flt(payment_entry.received_amount, 6) != flt(amount, 6)
     ):
-        attempt.status = "Outcome Unknown"
-        attempt.failure_reason = "Payment Entry operation identity or accounting attributes conflict."
-        attempt.save(ignore_permissions=True)
-        frappe.db.commit()
-        frappe.throw(_("Payment outcome conflicts with the original operation; manual reconciliation is required."))
+        failure_reason = "Payment Entry identity, payment method, destination account, demo flag, or received amount conflicts."
+    else:
+        allocated_amount = _payment_entry_sales_order_allocation(payment_entry.name, order.name)
+        if flt(allocated_amount, 6) != flt(amount, 6):
+            failure_reason = "Submitted Payment Entry does not establish the exact required Sales Order advance."
 
-    if _payment_entry_sales_order_allocation(payment_entry.name, order.name) < amount:
+    if failure_reason:
         attempt.status = "Outcome Unknown"
-        attempt.failure_reason = "Submitted Payment Entry does not establish the required Sales Order advance."
+        attempt.failure_reason = failure_reason
         attempt.payment_entry = payment_entry.name
         attempt.save(ignore_permissions=True)
+        _record_event(
+            order,
+            "payment_reconciliation_rejected",
+            {
+                "attempt": attempt.name,
+                "payment_entry": payment_entry.name,
+                "result": failure_reason,
+            },
+            actor_user,
+        )
         frappe.db.commit()
-        frappe.throw(_("The advance is not fully verified; manual reconciliation is required."))
+        frappe.throw(
+            _("Payment outcome conflicts with the original operation; manual reconciliation is required."),
+            frappe.ValidationError,
+        )
+
+    # A replay of an already-confirmed payment must never move a kitchen-rejected,
+    # voided, expired, or otherwise progressed order backwards.
+    if already_confirmed and order.custom_ch_restaurant_status in {"Preparing", "Ready", "Completed"}:
+        return _serialize_payment_attempt(attempt)
 
     attempt.status = "Confirmed"
     attempt.payment_entry = payment_entry.name
     attempt.failure_reason = None
-    attempt.resolved_at = _utc_now_naive()
+    attempt.resolved_at = attempt.resolved_at or _utc_now_naive()
     attempt.save(ignore_permissions=True)
     order.db_set(
         {
@@ -3327,7 +3492,7 @@ def _finalize_payment_entry(attempt, order, payment_entry, actor_user):
         _record_event(
             order,
             "payment_advance_confirmed",
-            f"ERPNext Payment Entry {payment_entry.name} was verified as the submitted Sales Order advance. Customer-facing PAID remains unavailable until Sales Invoice allocation is verified.",
+            f"ERPNext Payment Entry {payment_entry.name} was verified as the submitted Cash advance. Customer-facing PAID remains unavailable until Sales Invoice allocation is verified.",
             actor_user,
             idempotency_key=attempt.idempotency_key,
         )
@@ -3641,6 +3806,7 @@ def _serialize_order(order):
         "public_order_ref": order.get("custom_ch_public_order_ref"),
         "client_reference": order.get("custom_ch_client_ref"),
         "order_type": order.get("custom_ch_order_type"),
+        "table_number": order.get("custom_ch_table_number"),
         "status": order.get("custom_ch_restaurant_status"),
         "docstatus": order.docstatus,
         "created_at": _to_utc_iso(order.creation) if order.creation else None,

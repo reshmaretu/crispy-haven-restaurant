@@ -113,10 +113,22 @@ services:
         methods: [POST, OPTIONS]
         strip_path: false
 
+      - name: demo-payment-status
+        paths:
+          - "~/api/v1/demo/payment-attempts/[^/]+/status$"
+        methods: [GET, OPTIONS]
+        strip_path: false
+
       - name: demo-payment-result
         paths:
           - "~/api/v1/demo/payment-attempts/[^/]+/result$"
         methods: [POST, OPTIONS]
+        strip_path: false
+
+      - name: admin-api
+        paths:
+          - "~/api/v1/admin(/.*)?$"
+        methods: [GET, OPTIONS]
         strip_path: false
 
       - name: orders-receipt
@@ -266,6 +278,27 @@ plugins:
       key_claim_name: key
       claims_to_verify: [exp]
       run_on_preflight: false
+
+  - name: rate-limiting
+    route: demo-payment-status
+    config:
+      minute: 60
+      policy: local
+      hide_client_headers: true
+
+  - name: jwt
+    route: admin-api
+    config:
+      key_claim_name: key
+      claims_to_verify: [exp]
+      run_on_preflight: true
+
+  - name: rate-limiting
+    route: admin-api
+    config:
+      minute: 30
+      policy: local
+      hide_client_headers: true
 
   - name: rate-limiting
     route: demo-payment-result

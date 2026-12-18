@@ -48,11 +48,11 @@ export default function OrderConfirmScreen({
         <Check size={32} strokeWidth={3} />
       </div>
       <h1 className="confirm-title">
-        Order {isQueued ? "saved offline" : "submitted"} successfully.
+        {isQueued ? "Order saved offline — awaiting server confirmation." : "Order submitted successfully."}
       </h1>
       <p className="confirm-subtitle">
         {isQueued
-          ? "Kong is offline. Your order is saved locally and will be sent to the kitchen when the connection returns."
+          ? "This order is saved on this kiosk only. It has not been accepted by ERPNext or sent to the kitchen yet. When the connection returns, the server will verify item availability and current prices."
           : "Please proceed to the cashier for payment."}
       </p>
 
@@ -68,13 +68,13 @@ export default function OrderConfirmScreen({
           <span>{itemCount}</span>
         </div>
         <div className="confirm-line">
-          <span>Total due</span>
+          <span>{isQueued ? "Estimated total (offline)" : "Total due"}</span>
           <span>{peso(total)}</span>
         </div>
         <p className="confirm-cashier-p">
           {isQueued ? (
             <>
-              <strong>Status: Queued (offline)</strong> — will sync to the kitchen when Kong is back online.
+              <strong>Status: Waiting for server confirmation</strong> — the final total and stock availability are not confirmed yet. The order may be repriced or rejected during synchronization.
             </>
           ) : (
             <>
@@ -96,17 +96,16 @@ export default function OrderConfirmScreen({
           {isQueued ? (
             <>
               <li>
-                <strong>2.</strong> Wait for the connection to return — your order syncs to the kitchen automatically.
+                <strong>2.</strong> When the connection returns, the server checks current prices and stock before accepting the order.
               </li>
               <li>
-                <strong>3.</strong> Once synced, proceed to the cashier counter to pay ({isDineIn ? "Dine-In" : "Take-out"}).
+                <strong>3.</strong> If accepted, this screen updates with the server order number and authoritative total. If rejected, review the message and ask staff for help.
               </li>
             </>
           ) : (
             <>
               <li>
-                <strong>2.</strong> Head to <strong>Cashier Counter #1 or #2</strong> to settle via{' '}
-                <strong>Cash</strong>, <strong>Card</strong>, or <strong>E-Wallet</strong>.
+                <strong>2.</strong> Head to <strong>Cashier Counter #1 or #2</strong> to pay by <strong>Cash</strong>. Card and E-Wallet options in this demo are simulations only; they do not contact a real provider or settle funds.
               </li>
               <li>
                 <strong>3.</strong> Show this screen or quote your order number at the counter.
@@ -129,9 +128,11 @@ export default function OrderConfirmScreen({
       >
         <ArrowRight size={16} aria-hidden="true" />
         <span>Done • Start New Order</span>
-        <span className="confirm-countdown">{countdown}s</span>
+        {!isQueued && <span className="confirm-countdown">{countdown}s</span>}
       </button>
-      <p className="confirm-refresh-note">Screen resets automatically for the next guest</p>
+      <p className="confirm-refresh-note">
+        {isQueued ? "This order stays in the local sync queue until the server accepts or rejects it." : "Screen resets automatically for the next guest"}
+      </p>
     </>
     )}
     </section>

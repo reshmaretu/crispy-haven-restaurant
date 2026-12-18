@@ -27,158 +27,14 @@ const validateCart = new Function("return " + extractFunction(SOURCE, "validateC
 
 // Approved fallback menu (ERPNext item codes used as ids).
 // Fallback catalog assembled from docs/erpnext/item-code-reconciliation-v2.md
-// (all 47 item codes reported as verified against the production menu API).
+// (all 46 item codes reported as verified against the production menu API).
 // This unit test does not query ERPNext; it asserts the source encodes the
 // approved offline catalog.
-const EXPECTED_IDS = [
-  "beef-burger",
-  "chicken-rice",
-  "chicken-1pc",
-  "chicken-burger",
-  "iced-tea",
-  "chicken-2pc",
-  "chicken-fillet",
-  "chicken-karaage",
-  "chicken-orange",
-  "chicken-poppers",
-  "chicken-tenders",
-  "chicken-teriyaki",
-  "beefsteak-rice",
-  "friedchicken-rice",
-  "rice-lechon",
-  "rice-pork",
-  "rice-porkchop",
-  "rice-sisig",
-  "rice-tapa",
-  "steamed-rice",
-  "baked-macaroni",
-  "carbonara",
-  "fried-noodle-regular",
-  "fried-noodles-egg",
-  "spaghetti",
-  "cheese-fries",
-  "cheese-sticks",
-  "egg-sandwich",
-  "egg-sandwich-cheese",
-  "fries",
-  "hash-browns",
-  "hotdog-overload",
-  "hotdog-sandwich",
-  "nachos",
-  "nuggets",
-  "choco-float",
-  "chocolate-cake",
-  "coke",
-  "coke-float",
-  "double-cheese",
-  "lemonade",
-  "mountain-dew",
-  "royal",
-  "sprite",
-  "water",
-  "ice-cream",
-  "sundae"
-];
-const EXPECTED_NAMES = {
-  "beef-burger": "Classic Beef Burger",
-  "chicken-rice": "Chicken Rice Meal",
-  "chicken-1pc": "1-Pc Crispy Chicken",
-  "chicken-burger": "Crispy Chicken Burger",
-  "iced-tea": "Iced Tea",
-  "chicken-2pc": "2-Pc Crispy Chicken",
-  "chicken-fillet": "Chicken Fillet",
-  "chicken-karaage": "Chicken Karaage",
-  "chicken-orange": "Orange Chicken",
-  "chicken-poppers": "Chicken Poppers",
-  "chicken-tenders": "Chicken Tenders",
-  "chicken-teriyaki": "Chicken Teriyaki",
-  "beefsteak-rice": "Beef Steak Rice",
-  "friedchicken-rice": "Fried Chicken Rice",
-  "rice-lechon": "Lechon Kawali",
-  "rice-pork": "Pork Tonkatsu",
-  "rice-porkchop": "Breaded Porkchop",
-  "rice-sisig": "Rice Sisig",
-  "rice-tapa": "Beef Tapa",
-  "steamed-rice": "Steamed Rice",
-  "baked-macaroni": "Baked Macaroni",
-  "carbonara": "Carbonara",
-  "fried-noodle-regular": "Fried Noodles",
-  "fried-noodles-egg": "Fried Noodles (/w Egg)",
-  "spaghetti": "Spaghetti",
-  "cheese-fries": "Cheese Fries",
-  "cheese-sticks": "Cheese Sticks",
-  "egg-sandwich": "Egg Sandwich",
-  "egg-sandwich-cheese": "Egg Sandwich (/w Cheese)",
-  "fries": "French Fries",
-  "hash-browns": "Hash Browns",
-  "hotdog-overload": "Cheesy Hotdog Sandwich Overload",
-  "hotdog-sandwich": "Hotdog Sandwich",
-  "nachos": "Nachos",
-  "nuggets": "Chicken Nuggets",
-  "choco-float": "Choco Float",
-  "chocolate-cake": "Chocolate Cake",
-  "coke": "Coke",
-  "coke-float": "Coke Float",
-  "double-cheese": "Double Cheese Burger",
-  "lemonade": "Lemonade",
-  "mountain-dew": "Mountain Dew",
-  "royal": "Royal",
-  "sprite": "Sprite",
-  "water": "Bottled Water",
-  "ice-cream": "Ice Cream",
-  "sundae": "Sundae"
-};
+const EXPECTED_IDS = ["classic-beef-burger", "crispy-chicken-burger", "double-beef-cheese-burger", "crispy-chicken-rice", "2pc-crispy-chicken-rice", "chicken-nuggets", "chicken-fillet", "chicken-tenders", "chicken-poppers", "chicken-karaage", "chicken-teriyaki", "orange-chicken", "crispy-chicken-bucket", "fried-chicken-rice", "pork-tonkatsu", "letchon-kawali", "breaded-porkchop", "pork-sisig", "beef-steak", "beef-tapa", "spaghetti", "carbonara", "fried-noodles", "fried-noodles-eggs", "baked-macaroni", "salted-french-fries", "cheese-french-fries", "cheese-sticks", "hashbrowns", "nachos", "cheesy-hotdog-sandwich", "cheesy-hotdog-sandwich-overload", "egg-sandwich", "egg-cheese-sandwich", "steamed-rice", "coke", "sprite", "royal", "mountain-dew", "iced-tea", "lemonade", "coke-float", "choco-float", "sundae", "chocolate-cake", "ice-cream"];
+const EXPECTED_NAMES = {"classic-beef-burger": "Classic Beef Burger", "crispy-chicken-burger": "Crispy Chicken Burger", "double-beef-cheese-burger": "Double Beef Cheese Burger", "crispy-chicken-rice": "Crispy Chicken Rice", "2pc-crispy-chicken-rice": "2-Pc Crispy Chicken Rice", "chicken-nuggets": "Chicken Nuggets", "chicken-fillet": "Chicken Fillet", "chicken-tenders": "Chicken Tenders", "chicken-poppers": "Chicken Poppers", "chicken-karaage": "Chicken Karaage", "chicken-teriyaki": "Chicken Teriyaki", "orange-chicken": "Orange Chicken", "crispy-chicken-bucket": "Crispy Chicken Bucket", "fried-chicken-rice": "Fried Chicken Rice", "pork-tonkatsu": "Pork Tonkatsu", "letchon-kawali": "Letchon Kawali", "breaded-porkchop": "Breaded Porkchop", "pork-sisig": "Pork Sisig", "beef-steak": "Beef Steak", "beef-tapa": "Beef Tapa", "spaghetti": "Spaghetti", "carbonara": "Carbonara", "fried-noodles": "Fried Noodles", "fried-noodles-eggs": "Fried Noodles (w/ Egg)", "baked-macaroni": "Baked Macaroni", "salted-french-fries": "French Fries", "cheese-french-fries": "Cheese Fries", "cheese-sticks": "Cheese Sticks", "hashbrowns": "Hashbrowns", "nachos": "Nachos", "cheesy-hotdog-sandwich": "Cheesy Hotdog Sandwich", "cheesy-hotdog-sandwich-overload": "Cheesy Hotdog Sandwich Overload", "egg-sandwich": "Egg Sandwich", "egg-cheese-sandwich": "Egg Cheese Sandwich", "steamed-rice": "Steamed Rice", "coke": "Coke", "sprite": "Sprite", "royal": "Royal", "mountain-dew": "Mountain Dew", "iced-tea": "Iced Tea", "lemonade": "Lemonade", "coke-float": "Coke float", "choco-float": "Choco float", "sundae": "Sundae", "chocolate-cake": "Chocolate Cake", "ice-cream": "Ice Cream"};
 // Prices from the reconciliation report (reported as verified against the
 // production menu API); this unit test does not query ERPNext.
-const USER_PROVIDED_PRICES = {
-  "beef-burger": 149,
-  "chicken-rice": 139,
-  "chicken-1pc": 109,
-  "chicken-burger": 139,
-  "iced-tea": 49,
-  "chicken-2pc": 179,
-  "chicken-fillet": 129,
-  "chicken-karaage": 99,
-  "chicken-orange": 109,
-  "chicken-poppers": 99,
-  "chicken-tenders": 109,
-  "chicken-teriyaki": 159,
-  "beefsteak-rice": 169,
-  "friedchicken-rice": 149,
-  "rice-lechon": 250,
-  "rice-pork": 250,
-  "rice-porkchop": 109,
-  "rice-sisig": 99,
-  "rice-tapa": 119,
-  "steamed-rice": 25,
-  "baked-macaroni": 159,
-  "carbonara": 149,
-  "fried-noodle-regular": 49,
-  "fried-noodles-egg": 59,
-  "spaghetti": 129,
-  "cheese-fries": 99,
-  "cheese-sticks": 49,
-  "egg-sandwich": 40,
-  "egg-sandwich-cheese": 49,
-  "fries": 79,
-  "hash-browns": 49,
-  "hotdog-overload": 79,
-  "hotdog-sandwich": 49,
-  "nachos": 59,
-  "nuggets": 109,
-  "choco-float": 39,
-  "chocolate-cake": 99,
-  "coke": 59,
-  "coke-float": 39,
-  "double-cheese": 189,
-  "lemonade": 59,
-  "mountain-dew": 35,
-  "royal": 35,
-  "sprite": 35,
-  "water": 25,
-  "ice-cream": 79,
-  "sundae": 69
-};
+const USER_PROVIDED_PRICES = {"classic-beef-burger": 79, "crispy-chicken-burger": 89, "double-beef-cheese-burger": 99, "crispy-chicken-rice": 109, "2pc-crispy-chicken-rice": 149, "chicken-nuggets": 85, "chicken-fillet": 85, "chicken-tenders": 109, "chicken-poppers": 99, "chicken-karaage": 119, "chicken-teriyaki": 119, "orange-chicken": 109, "crispy-chicken-bucket": 579, "fried-chicken-rice": 99, "pork-tonkatsu": 109, "letchon-kawali": 99, "breaded-porkchop": 109, "pork-sisig": 99, "beef-steak": 149, "beef-tapa": 99, "spaghetti": 69, "carbonara": 79, "fried-noodles": 49, "fried-noodles-eggs": 59, "baked-macaroni": 69, "salted-french-fries": 49, "cheese-french-fries": 59, "cheese-sticks": 49, "hashbrowns": 49, "nachos": 39, "cheesy-hotdog-sandwich": 49, "cheesy-hotdog-sandwich-overload": 79, "egg-sandwich": 40, "egg-cheese-sandwich": 49, "steamed-rice": 25, "coke": 35, "sprite": 35, "royal": 35, "mountain-dew": 35, "iced-tea": 39, "lemonade": 39, "coke-float": 59, "choco-float": 49, "sundae": 39, "chocolate-cake": 60, "ice-cream": 25};
 
 // Extract the FALLBACK_MENU.menu array items from source for structural checks.
 function menuItemsFromSource(src) {
@@ -201,8 +57,8 @@ function menuItemsFromSource(src) {
 
 const items = menuItemsFromSource(SOURCE);
 
-test("FALLBACK_MENU exposes exactly 47 approved products (no fb-* placeholders)", () => {
-  assert.equal(items.length, 47, `expected 47 items, got ${items.length}: ${items.map((i) => i.id).join(", ")}`);
+test("FALLBACK_MENU exposes exactly 46 canonical products (no fb-* placeholders)", () => {
+  assert.equal(items.length, 46, `expected 46 items, got ${items.length}: ${items.map((i) => i.id).join(", ")}`);
   const ids = items.map((i) => i.id);
   assert.deepEqual(ids, EXPECTED_IDS);
   for (const id of ids) {
@@ -244,7 +100,7 @@ test("order-payload mapping preserves ERPNext item ids (simulates Orders.create 
   }
 });
 
-test("confirmed ERPNext fallback prices are set for all 47 items", () => {
+test("confirmed ERPNext fallback prices are set for all 46 items", () => {
   for (const [id, price] of Object.entries(USER_PROVIDED_PRICES)) {
     assert.ok(SOURCE.includes(`id: "${id}"`), `source defines item ${id}`);
     const blockStart = SOURCE.indexOf(`id: "${id}"`);

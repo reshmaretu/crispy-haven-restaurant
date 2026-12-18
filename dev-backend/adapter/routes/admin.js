@@ -1,20 +1,19 @@
-/* =====================================================================
-  Admin route controller (placeholder - unimplemented)
-  ===================================================================== */
-
+import { erp } from "../erpnext.js";
 import { sendError } from "../server-helpers.js";
 
-/**
- * All /api/v1/admin/* routes return 501. Admin functions are not implemented
- * on the real backend yet. This placeholder is intentionally documented as
- * unimplemented and must not be described as a working admin API.
- */
-export function adminNotImplemented(_req, res) {
-  return sendError(
-    res,
-    501,
-    "Admin functions are not implemented on the real backend yet.",
-    {},
-    "ADMIN_NOT_IMPLEMENTED"
-  );
+export async function getAdminOverview(req, res) {
+  try {
+    const overview = await erp(
+      "/api/method/crispy_haven.api.get_application_admin_overview",
+      {},
+      fetch,
+      req.user.frappeSessionCookie
+    );
+    return res.json(overview);
+  } catch (error) {
+    if (error.status === 401 || error.status === 403) {
+      return sendError(res, 403, "Application administrator access is required.", {}, "FORBIDDEN");
+    }
+    return sendError(res, 503, "The admin overview is temporarily unavailable.", {}, "ADMIN_OVERVIEW_UNAVAILABLE");
+  }
 }

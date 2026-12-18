@@ -1,0 +1,36 @@
+flowchart LR
+  subgraph A["Laptop A - Frontend host"]
+    K["Kiosk :5183"]
+    C["Cashier :5184"]
+    D["KDS :5185"]
+    S["Status Board :5186"]
+    AC["Admin Console :5187 - localhost only"]
+    V["Vite /api proxy"]
+    K --> V
+    C --> V
+    D --> V
+    S --> V
+    AC --> V
+  end
+  subgraph G["Laptop C - Crispy Haven gateway only"]
+    KG["Kong CE 3.6 :8003"]
+    AD["Node / Express Adapter :3000 internal"]
+    PG[("PostgreSQL 15 - Kong config")]
+    RL[("Redis 7 - operational locks")]
+    KG --> AD
+    KG --- PG
+    AD --- RL
+  end
+  subgraph B["Laptop B - ERPNext backend"]
+    FR["Frappe / ERPNext / HRMS / crispy_haven"]
+    WK["Scheduler / workers / WebSocket"]
+    MDB[("MariaDB 11.8 - site data")]
+    RC[("Redis - cache")]
+    RQ[("Redis - queue")]
+    FR --> MDB
+    FR --> RC
+    FR --> RQ
+    FR --- WK
+  end
+  V -->|"HTTP(S) /api/v1"| KG
+  AD -->|"Server API - service credentials"| FR

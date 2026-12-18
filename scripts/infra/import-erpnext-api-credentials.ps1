@@ -1,26 +1,22 @@
 <#
 .SYNOPSIS
-Copies the ERPNext API credentials from another .env file into this machine's .env.
+Imports a minimal ERPNext service-identity handoff file into this machine's .env.
 .DESCRIPTION
 The Adapter authenticates against ERPNext with the API key and secret that the
-Frappe stack provisioned onto the service identity user. When both stacks run on
-the same machine they share one .env and nothing has to be copied.
+Frappe stack provisioned onto the service identity user. A split deployment
+needs the same ERPNEXT_SITE, ERPNEXT_API_KEY and ERPNEXT_API_SECRET values on
+both machines.
 
-When the stacks run on two different machines - for example a three-laptop demo
-where one laptop hosts Frappe and another hosts Kong and the Adapter - the two
-.env files must carry the same ERPNEXT_API_KEY and ERPNEXT_API_SECRET values.
-This script copies those two lines from one .env file into another.
+The source file should be created on the Frappe machine with
+export-erpnext-api-credentials.ps1. It contains only those three variables,
+not the full .env and not unrelated database, Administrator, JWT, or Kong secrets.
 
-The credentials are read from and written to files only. They are never passed
-on the command line, never printed and never written to a log. The report names
-the variables and their lengths, nothing else.
-
-The values are written before the Frappe stack has provisioned the service
-identity on this machine, run the copy first and then deploy the Frappe stack,
-so both sides end up with the same pair.
+Values are read from and written to files only. Secret values are never passed
+on the command line, printed, or written to logs. The report shows the site name
+and the lengths of the two secrets.
 #>
 param(
-    # The .env file to copy the credentials from. Must be a path to a .env file.
+    # The minimal transfer file created by export-erpnext-api-credentials.ps1.
     [Parameter(Mandatory = $true)][string]$FromEnvFile,
     # The .env file to write the credentials into. Defaults to this repository's .env.
     [string]$ToEnvFile = ''
@@ -49,10 +45,10 @@ if ($sourcePath -eq $targetPath) {
 }
 
 $source = Read-EnvFile -Path $sourcePath
-$credentials = @('ERPNEXT_API_KEY', 'ERPNEXT_API_SECRET')
+$handoffVariables = @('ERPNEXT_SITE', 'ERPNEXT_API_KEY', 'ERPNEXT_API_SECRET')
 
 $missing = @()
-foreach ($name in $credentials) {
+foreach ($name in $handoffVariables) {
     if (-not $source.Contains($name)) {
         $missing += $name
         continue
@@ -77,7 +73,7 @@ foreach ($line in Get-Content -LiteralPath $targetPath) {
             $name = $trimmed.Substring(0, $separator).Trim()
         }
     }
-    if ($name -in $credentials) {
+    if ($name -in $handoffVariables) {
         # Replaced below with the source value; the comment is kept so that the
         # purpose of the line stays visible.
         $comment = ''
@@ -91,24 +87,31 @@ foreach ($line in Get-Content -LiteralPath $targetPath) {
     }
 }
 
-foreach ($name in $credentials) {
+foreach ($name in $handoffVariables) {
     $present = $targetLines | Where-Object { $_ -match "^(?<key>[A-Z0-9_]+)=" -and $Matches['key'] -eq $name }
     if (-not $present) {
         $targetLines.Add("$name=$($source[$name])")
     }
 }
 
-$backupPath = "$targetPath.bak"
-Copy-Item -LiteralPath $targetPath -Destination $backupPath -Force
+$backupPath = "$targetPath.bak.$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+if (Test-Path -LiteralPath $backupPath) {
+    throw "The timestamped backup path already exists: $backupPath. Stop rather than overwrite it."
+}
+Copy-Item -LiteralPath $targetPath -Destination $backupPath
 [System.IO.File]::WriteAllLines($targetPath, $targetLines, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Output "Copied the ERPNext API credentials into $targetPath"
 Write-Output "A copy of the previous file was kept at $backupPath"
-foreach ($name in $credentials) {
-    # The value is never shown; only the length, so that a mismatched copy is
-    # visible without exposing the secret.
-    Write-Output ("  {0}: {1} characters" -f $name, ([string]$source[$name]).Length)
+foreach ($name in $handoffVariables) {
+    if ($name -eq 'ERPNEXT_SITE') {
+        Write-Output ("  {0}: {1}" -f $name, [string]$source[$name])
+    }
+    else {
+        # Secret values are never shown; only their lengths are reported.
+        Write-Output ("  {0}: {1} characters" -f $name, ([string]$source[$name]).Length)
+    }
 }
 Write-Output ''
-Write-Output 'Next: deploy the Frappe stack on this machine so that the service identity is'
-Write-Output 'provisioned with these same credentials, then deploy the application stack.'
+Write-Output 'Next: from the Laptop C .env, verify the remote Frappe URL and API credentials,'
+Write-Output 'set CH_INFRASTRUCTURE_ONLY=false, then run scripts/infra/up-application.ps1.'

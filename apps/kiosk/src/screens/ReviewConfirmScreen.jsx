@@ -22,6 +22,7 @@ export default function ReviewConfirmScreen({
   checking,
   message,
   orderType,
+  tableNumber = "",
   onChange,
   onBack,
   onRemove,
@@ -39,7 +40,9 @@ export default function ReviewConfirmScreen({
   const subtotal = total - vat;
   const itemCount = safeCart.reduce((s, l) => s + l.quantity, 0);
   const isDineIn = orderType === "dine-in" || !orderType;
-  const canSubmit = safeCart.length > 0 && !submitting && !checking && !!(orderType || "dine-in");
+  const normalizedTableNumber = String(tableNumber || "").trim().toUpperCase();
+  const tableNumberValid = !normalizedTableNumber || /^T[0-9]{2}$/.test(normalizedTableNumber);
+  const canSubmit = safeCart.length > 0 && !submitting && !checking && !!(orderType || "dine-in") && tableNumberValid;
   const [reducedMotion] = useReducedMotion();
   const segmentListRef = useRef(null);
 
@@ -102,13 +105,30 @@ export default function ReviewConfirmScreen({
                 <button
                   type="button"
                   className={`segment-button${orderType === "take-out" ? " is-active" : ""}`}
-                  onClick={() => setOrderType("take-out")}
+                  onClick={() => { setOrderType("take-out"); setTableNumber(""); }}
                   aria-pressed={orderType === "take-out"}
                   whileTap={{ scale: 0.95 }}
                 >
                   Take-out
                 </button>
               </div>
+              {isDineIn && (
+                <label className="review-table-field">
+                  <span>Table number (optional)</span>
+                  <input
+                    type="text"
+                    value={tableNumber}
+                    maxLength={3}
+                    placeholder="T07"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    disabled={locked}
+                    aria-invalid={!tableNumberValid}
+                    onChange={(event) => setTableNumber(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3))}
+                  />
+                  <small>{tableNumberValid ? "Enter the table label if you are dining in." : "Use T followed by two digits, e.g. T07."}</small>
+                </label>
+              )}
               <div className="review-cart-info">
                 <span className="review-count-badge">
                   <MotionNumberFlow value={itemCount} />

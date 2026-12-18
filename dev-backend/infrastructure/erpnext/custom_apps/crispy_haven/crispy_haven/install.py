@@ -36,6 +36,16 @@ CUSTOM_FIELDS = {
             "no_copy": 1,
         },
         {
+            "fieldname": "custom_ch_table_number",
+            "label": "Crispy Haven Table Number",
+            "fieldtype": "Data",
+            "length": 3,
+            "insert_after": "custom_ch_order_type",
+            "read_only": 1,
+            "allow_on_submit": 1,
+            "no_copy": 1,
+        },
+        {
             "fieldname": "custom_ch_restaurant_status",
             "label": "Crispy Haven Order Status",
             "fieldtype": "Select",

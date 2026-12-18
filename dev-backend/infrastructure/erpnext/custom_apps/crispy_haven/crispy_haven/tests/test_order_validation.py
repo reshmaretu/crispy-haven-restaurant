@@ -69,6 +69,9 @@ class TestSalesOrderReservedQuantityRefresh(TestCase):
 
 
 class TestClientReferenceOrderLookup(TestCase):
+    def test_sales_order_table_number_custom_field_is_installed(self):
+        self.assertTrue(frappe.get_meta("Sales Order").has_field("custom_ch_table_number"))
+
     def test_client_reference_replay_requires_the_original_order_payload(self):
         order = frappe._dict({
             "custom_ch_order_type": "Take-out",
@@ -105,6 +108,31 @@ class TestClientReferenceOrderLookup(TestCase):
                 "Dine-in",
             )
         )
+
+    def test_client_reference_replay_includes_dine_in_table_number(self):
+        order = frappe._dict(
+            {
+                "custom_ch_order_type": "Dine-in",
+                "custom_ch_table_number": "T07",
+                "items": [frappe._dict({"item_code": "ITEM-1", "qty": 1})],
+            }
+        )
+        items = [{"item_code": "ITEM-1", "qty": 1}]
+        self.assertTrue(_order_request_matches(order, items, "Dine-in", "T07"))
+        self.assertFalse(_order_request_matches(order, items, "Dine-in", "T08"))
+        self.assertFalse(_order_request_matches(order, items, "Dine-in", None))
+        self.assertFalse(_order_request_matches(order, items, "Take-out", "T07"))
+
+    @patch("crispy_haven.api.frappe.throw", side_effect=frappe.ValidationError)
+    @patch("crispy_haven.api.frappe.has_permission")
+    def test_create_order_rejects_table_label_without_t_prefix(self, _has_permission, _throw):
+        with self.assertRaises(frappe.ValidationError):
+            api.create_order(
+                items=[{"item_code": "ITEM-1", "qty": 1}],
+                order_type="Dine-in",
+                client_reference="table-format-reference-123",
+                table_number="A07",
+            )
 
     def test_existing_order_is_returned_for_a_valid_client_reference(self):
         expected = {"id": "SAL-ORD-EXISTING"}

@@ -1,7 +1,31 @@
 # Status Board Verification Matrix
 
+## Automated re-run — 2026-12-17
+
+- Unit/component suite: **2/2 passed** (`npm test`).
+- Production build: **passed** (`npm run build`).
+- Live gateway probe from Laptop A: `GET /api/v1/status` was **intermittent** during final checks: the same endpoint returned HTTP 200 with `{"orders":[]}` on some requests and HTTP 503 (`DEPENDENCY_UNAVAILABLE`, stale public status source) on others. The four app proxies showed mixed results in the final pass (5183/5184: 503; 5185/5186: 200). Treat public status-source freshness as an open live-verification issue; an empty projection does not prove cross-device order propagation.
+- Browser screenshot evidence with DevTools Network open and the matching request/response selected: **not captured in this run**. Existing screenshots are not being relabeled as new evidence.
+
 Lead tester: **Jay Mark Cama — signed off**  
 Component owner: **Christian Dwayne Caubat — sign-off blank**
+
+## Evidence locations and naming
+
+- **System Screens:** clean full-browser System Screens (maximized app browser, no DevTools; browser chrome and taskbar retained) are stored in the app root status-board-screens/ and mirrored under docs/system-screens/status-board/.
+- **Screenshot evidence:** request/response proof belongs in apps/status-board/docs/screenshot-evidence/. Capture the full desktop with DevTools open on the Network tab, the actual relevant request selected, its response/details visible, and the Windows taskbar clock visible. Only native DevTools Network screenshots belong in this folder; deployment captures, test-run captures, diagnostic Console captures, and clean app screens are stored separately. These are separate images; never copy a System Screen into Screenshot Evidence. A clean app-only screenshot does not satisfy a DevTools Network evidence requirement.
+- Use lowercase, hyphen-separated filenames matching the test ID and scenario. Only link files that exist; pending evidence stays marked pending.
+
+## System Screens (fixture UI captures)
+
+[Status Board order columns](../../../docs/system-screens/status-board/status-board-order-columns.png)
+
+
+## Required DevTools screenshot evidence
+
+
+- `sb-04-order-status.png` — historical DevTools Network capture exists; fresh current-source retest pending
+- `sb-07-reconnect.png` and `sb-07-reconnect-2.png` — historical DevTools Network captures exist; fresh current-source retest pending
 
 ## Verification environment and run instructions
 
@@ -20,8 +44,7 @@ npm test
 npm run build
 ```
 
-The checked-in `.env.example` targets the integrated development Kong
-`http://localhost:8003`. Confirm in browser DevTools that `/api/v1/...` is
+The checked-in `.env.example` uses `http://localhost:8003` for a single-machine setup. For the current three-machine topology, set `KONG_URL=http://<Laptop-C-LAN-IP>:8003` in `apps/status-board/.env`; `localhost:8003` is wrong when Kong runs on Laptop C. Confirm in browser DevTools that `/api/v1/...` is
 requested from the Status Board origin and proxied to Kong; no browser request
 goes directly to Adapter or Frappe.
 
@@ -48,13 +71,31 @@ not upgrade a pending or simulated test to a pass.
 | ID | Check | Command / action | Expected result | Evidence | Screenshot | Status |
 |---|---|---|---|---|---|---|
 | SB-01 | Clean dependency install | `npm ci` in clean copy | No lockfile drift or install error | Console log | — | Passed — fresh repo |
-| SB-02 | Unit tests | `npm test` | 2/2 pass | Test log | `SB-02-status-board-tests.png` | Passed on 2026-12-16 — fresh repo |
+| SB-02 | Unit tests | `npm test` | 3/3 pass | Test log | — | Passed — 3/3 Laptop A rerun 2026-12-18 |
 | SB-03 | Production build | `npm run build` | `dist` generated | Build log | — | Passed — fresh repo |
-| SB-04 | Public projection | Load status board through Kong | Only approved public fields appear | Browser screenshot | `SB-04-order-status.png` | Passed on 2026-12-16 |
+| SB-04 | Public projection | Load status board through Kong | Only approved public fields appear | DevTools Network capture: `sb-04-order-status.png` | `screenshot-evidence/sb-04-order-status.png` | Historical capture exists; current upstream freshness and cross-app propagation remain unverified |
 | SB-05 | Status columns | Inject pending/preparing/ready/completed rows | Correct column mapping | Browser screenshot | — | Passed — component |
 | SB-06 | Invalid source | Return malformed/stale source | Fail closed; no empty-board success | Browser screenshot | — | Passed — component |
-| SB-07 | Reconnect/poll | Disconnect and reconnect | Polling via `GET /status` recovers without exposing private fields; SSE is not currently used | Browser screenshot | `SB-07-reconnect.png` + `SB-07-reconnect-2.png` | Passed on 2026-12-16 |
-| SB-08 | Responsive layout | 390px and 1440px viewports | Display remains readable | Browser screenshots | `SB-08-responsive-layout.png`| Passed on 2026-12-16 |
+| SB-07 | Reconnect/poll | Disconnect and reconnect | Polling via `GET /status` recovers without exposing private fields; SSE is not currently used | DevTools Network captures: `sb-07-reconnect.png`, `sb-07-reconnect-2.png` | `screenshot-evidence/sb-07-reconnect.png` + `screenshot-evidence/sb-07-reconnect-2.png` | Historical reconnect captures exist; current backend recovery and cross-app propagation remain unverified |
+| SB-08 | Responsive layout | 390px and 1440px viewports | Display remains readable | Historical responsive capture | `test-evidence/sb-08-responsive-layout.png` | Historical UI capture; rerun against current source pending |
 | SB-09 | Separate-machine install | Install from fresh repository | `npm ci`, tests, build pass | 12 screenshot set | — | Pending |
 | SB-10 | Shared backend | Use backend laptop's Kong URL | Public status updates across devices | Deployment log/screenshot | — | Pending |
 
+
+## 2026-12-17 functional recheck (installation/deployment entries unchanged)
+
+- Status Board UI loaded with HTTP 200 at `http://127.0.0.1:5186/`. A separate read-only `GET /api/v1/menu` probe through each of the four Vite proxies returned HTTP 200.
+- Live `GET /api/v1/status` is unstable: earlier probes returned HTTP 200 with `{"orders":[]}`, while subsequent browser and direct-proxy probes returned HTTP 503 `DEPENDENCY_UNAVAILABLE` (public order status source unavailable/stale); some probes timed out. No cross-app order-state propagation is proven.
+- The failure UI exposed an ambiguity: on a failed first fetch it showed both the connection warning and the empty-board message. Fixed this in `src/features/status-board/StatusApp.jsx`: the no-active-orders message now renders only after a successful fetch with an empty projection. Added a focused regression test in `src/lib/statusBoard.test.js`.
+- Post-fix Status Board checks: **3/3 tests passed** and `npm run build` passed. Laptop C was not remotely accessed; the upstream dependency remains blocked for diagnosis.
+- UI capture: `ui-captures/status-board-empty-projection.png`.
+- Request trace: `docs/network-traces/2026-12-17-live-network.json`.
+- Native DevTools Network-panel screenshot with the status response selected remains pending. The current image is an app-only screenshot, not a DevTools capture.
+
+## 2026-12-18 Laptop A verification rerun
+
+- Production build: **passed** (npm run build, Vite 6.4.6).
+- Unit tests: **3/3 passed** (npm test).
+- Browser E2E: **passed** (npm run test:e2e); status projection and fail-closed UI used an isolated API mock.
+- This does not resolve the previously observed intermittent live GET /api/v1/status 503/stale-source issue or prove cross-app order propagation. Existing pending live checks and DevTools Network screenshot requirements remain pending.
+- Disposable Laptop A stack probe on 2026-12-18: Kong /health and /api/v1/menu returned HTTP 200; five consecutive read-only GET /api/v1/status requests returned HTTP 200 with an empty orders array. This confirms endpoint availability for that disposable stack only; it does not prove order propagation or the separate-machine deployment.

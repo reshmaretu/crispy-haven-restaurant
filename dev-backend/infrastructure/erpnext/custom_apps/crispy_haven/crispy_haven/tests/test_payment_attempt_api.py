@@ -56,6 +56,8 @@ class TestPaymentAttemptApi(TestCase):
         attempt = frappe._dict({
             "name": "PA-CONFIRMED-001",
             "status": "Confirmed",
+            "is_simulated": 0,
+            "payment_method": "Cash",
             "amount": 10,
             "accounting_operation_id": "operation-001",
             "accounting_retry_count": 0,
@@ -63,6 +65,9 @@ class TestPaymentAttemptApi(TestCase):
         })
         order = frappe._dict({
             "name": "SO-CONFIRMED-001",
+            "docstatus": 1,
+            "custom_ch_restaurant_status": "Awaiting Kitchen",
+            "custom_ch_demo_payment": 0,
             "customer": "Walk-in Kiosk Customer",
             "company": "Crispy Haven - CH",
             "db_set": Mock(),
@@ -74,10 +79,16 @@ class TestPaymentAttemptApi(TestCase):
             "party_type": "Customer",
             "party": order.customer,
             "company": order.company,
+            "mode_of_payment": "Cash",
+            "paid_to": "Cash - CH",
+            "custom_ch_demo_payment": 0,
             "custom_ch_payment_attempt": attempt.name,
             "custom_ch_payment_operation_key": "operation-001:0",
+            "paid_amount": 10,
+            "received_amount": 10,
         })
         with (
+            patch("crispy_haven.api._get_payment_account", return_value="Cash - CH"),
             patch("crispy_haven.api._payment_entry_sales_order_allocation", return_value=10),
             patch("crispy_haven.api._record_event") as record_event,
             patch("crispy_haven.api._serialize_payment_attempt", return_value={"status": "Confirmed"}),

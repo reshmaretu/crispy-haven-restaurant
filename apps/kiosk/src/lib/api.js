@@ -21,506 +21,24 @@ export class ApiError extends Error {
   }
 }
 
-// ----- fallback menu (ERPNext-shaped) --------------------------------------
-// Offline catalog assembled from the reconciled 47-item catalog encoded by
-// test/fallback-menu.test.js and test/images.test.js. Those checks preserve
-// the approved ids, names, categories, prices, and matching local assets.
-//
-// Fields marked "verified" come from the reconciled catalog (ids, names,
-// categories, prices, image filenames). Descriptions are short local
-// approximations and are NOT production-verified. Stock (qtyAvailable: 99,
-// inStock: true) is an offline estimate; live stock cannot be verified offline.
+// ----- fallback menu (canonical product catalog) -------------------------
+// Generated from docs/product-catalog.csv; prices and IDs verified against the disposable menu endpoint.
+// Stock values are estimates only; live stock and prices are authoritative when online.
 export const FALLBACK_MENU = {
-  categories: [
-    { id: "burgers", label: "Burgers" },
-    { id: "chicken", label: "Chicken" },
-    { id: "rice", label: "Rice Meals" },
-    { id: "pasta", label: "Pasta" },
-    { id: "snacks", label: "Snacks" },
-    { id: "drinks", label: "Drinks" },
-    { id: "desserts", label: "Desserts" }
-  ],
-  menu: [
-    {
-      id: "beef-burger",
-      name: "Classic Beef Burger",
-      price: 149, // verified (reconciliation v2; production API)
-      image: null,
-      category: "burgers",
-      qtyAvailable: 99, // Offline estimate only; live stock cannot be verified offline.
-      inStock: true,
-      desc: "Classic beef burger."
-    },
-    {
-      id: "chicken-rice",
-      name: "Chicken Rice Meal",
-      price: 139, // verified (reconciliation v2; production API)
-      image: null,
-      category: "rice",
-      qtyAvailable: 99, // Offline estimate only; live stock cannot be verified offline.
-      inStock: true,
-      desc: "Chicken rice meal."
-    },
-    {
-      id: "chicken-1pc",
-      name: "1-Pc Crispy Chicken",
-      price: 109, // verified (reconciliation v2; production API)
-      image: null,
-      category: "chicken",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Crispy fried chicken served with gravy."
-    },
-    {
-      id: "chicken-burger",
-      name: "Crispy Chicken Burger",
-      price: 139, // verified (reconciliation v2; production API)
-      image: null,
-      category: "burgers",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Crispy chicken fillet, lettuce & creamy sauce."
-    },
-    {
-      id: "iced-tea",
-      name: "Iced Tea",
-      price: 49, // verified (reconciliation v2; production API)
-      image: null,
-      category: "drinks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Brewed iced tea, lightly sweetened."
-    },
-    {
-      id: "chicken-2pc",
-      name: "2-Pc Crispy Chicken",
-      price: 179, // verified (reconciliation v2; production API)
-      image: null,
-      category: "chicken",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Two pieces of crispy fried chicken."
-    },
-    {
-      id: "chicken-fillet",
-      name: "Chicken Fillet",
-      price: 129, // verified (reconciliation v2; production API)
-      image: null,
-      category: "chicken",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Grilled chicken fillet."
-    },
-    {
-      id: "chicken-karaage",
-      name: "Chicken Karaage",
-      price: 99, // verified (reconciliation v2; production API)
-      image: null,
-      category: "chicken",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Japanese-style fried chicken bites."
-    },
-    {
-      id: "chicken-orange",
-      name: "Orange Chicken",
-      price: 109, // verified (reconciliation v2; production API)
-      image: null,
-      category: "chicken",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Chicken in a sweet orange glaze."
-    },
-    {
-      id: "chicken-poppers",
-      name: "Chicken Poppers",
-      price: 99, // verified (reconciliation v2; production API)
-      image: null,
-      category: "chicken",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Bite-sized crispy chicken poppers."
-    },
-    {
-      id: "chicken-tenders",
-      name: "Chicken Tenders",
-      price: 109, // verified (reconciliation v2; production API)
-      image: null,
-      category: "chicken",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Crispy chicken tenderloins."
-    },
-    {
-      id: "chicken-teriyaki",
-      name: "Chicken Teriyaki",
-      price: 159, // verified (reconciliation v2; production API)
-      image: null,
-      category: "chicken",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Chicken with teriyaki glaze."
-    },
-    {
-      id: "beefsteak-rice",
-      name: "Beef Steak Rice",
-      price: 169, // verified (reconciliation v2; production API)
-      image: null,
-      category: "rice",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Beef steak served over rice."
-    },
-    {
-      id: "friedchicken-rice",
-      name: "Fried Chicken Rice",
-      price: 149, // verified (reconciliation v2; production API)
-      image: null,
-      category: "rice",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Crispy fried chicken over rice."
-    },
-    {
-      id: "rice-lechon",
-      name: "Lechon Kawali",
-      price: 250, // verified (reconciliation v2; production API)
-      image: null,
-      category: "rice",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Crispy pork lechon with rice."
-    },
-    {
-      id: "rice-pork",
-      name: "Pork Tonkatsu",
-      price: 250, // verified (reconciliation v2; production API)
-      image: null,
-      category: "rice",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Breaded pork cutlet with rice."
-    },
-    {
-      id: "rice-porkchop",
-      name: "Breaded Porkchop",
-      price: 109, // verified (reconciliation v2; production API)
-      image: null,
-      category: "rice",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Breaded pork chop with rice."
-    },
-    {
-      id: "rice-sisig",
-      name: "Rice Sisig",
-      price: 99, // verified (reconciliation v2; production API)
-      image: null,
-      category: "rice",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Sisig served over rice."
-    },
-    {
-      id: "rice-tapa",
-      name: "Beef Tapa",
-      price: 119, // verified (reconciliation v2; production API)
-      image: null,
-      category: "rice",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Beef tapa with rice."
-    },
-    {
-      id: "steamed-rice",
-      name: "Steamed Rice",
-      price: 25, // verified (reconciliation v2; production API)
-      image: null,
-      category: "rice",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Plain steamed rice."
-    },
-    {
-      id: "baked-macaroni",
-      name: "Baked Macaroni",
-      price: 159, // verified (reconciliation v2; production API)
-      image: null,
-      category: "pasta",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Baked macaroni with cheese."
-    },
-    {
-      id: "carbonara",
-      name: "Carbonara",
-      price: 149, // verified (reconciliation v2; production API)
-      image: null,
-      category: "pasta",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Classic carbonara pasta."
-    },
-    {
-      id: "fried-noodle-regular",
-      name: "Fried Noodles",
-      price: 49, // verified (reconciliation v2; production API)
-      image: null,
-      category: "pasta",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Stir-fried noodles."
-    },
-    {
-      id: "fried-noodles-egg",
-      name: "Fried Noodles (/w Egg)",
-      price: 59, // verified (reconciliation v2; production API)
-      image: null,
-      category: "pasta",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Stir-fried noodles with egg."
-    },
-    {
-      id: "spaghetti",
-      name: "Spaghetti",
-      price: 129, // verified (reconciliation v2; production API)
-      image: null,
-      category: "pasta",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Spaghetti with meat sauce."
-    },
-    {
-      id: "cheese-fries",
-      name: "Cheese Fries",
-      price: 99, // verified (reconciliation v2; production API)
-      image: null,
-      category: "snacks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "French fries topped with cheese."
-    },
-    {
-      id: "cheese-sticks",
-      name: "Cheese Sticks",
-      price: 49, // verified (reconciliation v2; production API)
-      image: null,
-      category: "snacks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Mozzarella cheese sticks."
-    },
-    {
-      id: "egg-sandwich",
-      name: "Egg Sandwich",
-      price: 40, // verified (reconciliation v2; production API)
-      image: null,
-      category: "snacks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Egg sandwich."
-    },
-    {
-      id: "egg-sandwich-cheese",
-      name: "Egg Sandwich (/w Cheese)",
-      price: 49, // verified (reconciliation v2; production API)
-      image: null,
-      category: "snacks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Egg sandwich with cheese."
-    },
-    {
-      id: "fries",
-      name: "French Fries",
-      price: 79, // verified (reconciliation v2; production API)
-      image: null,
-      category: "snacks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Crispy french fries."
-    },
-    {
-      id: "hash-browns",
-      name: "Hash Browns",
-      price: 49, // verified (reconciliation v2; production API)
-      image: null,
-      category: "snacks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Crispy hash browns."
-    },
-    {
-      id: "hotdog-overload",
-      name: "Cheesy Hotdog Sandwich Overload",
-      price: 79, // verified (reconciliation v2; production API)
-      image: null,
-      category: "snacks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Cheesy hotdog sandwich overload."
-    },
-    {
-      id: "hotdog-sandwich",
-      name: "Hotdog Sandwich",
-      price: 49, // verified (reconciliation v2; production API)
-      image: null,
-      category: "snacks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Hotdog sandwich."
-    },
-    {
-      id: "nachos",
-      name: "Nachos",
-      price: 59, // verified (reconciliation v2; production API)
-      image: null,
-      category: "snacks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Nachos with cheese and toppings."
-    },
-    {
-      id: "nuggets",
-      name: "Chicken Nuggets",
-      price: 109, // verified (reconciliation v2; production API)
-      image: null,
-      category: "snacks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Chicken nuggets."
-    },
-    {
-      id: "choco-float",
-      name: "Choco Float",
-      price: 39, // verified (reconciliation v2; production API)
-      image: null,
-      category: "drinks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Chocolate float drink."
-    },
-    {
-      id: "chocolate-cake",
-      name: "Chocolate Cake",
-      price: 99, // verified (reconciliation v2; production API)
-      image: null,
-      category: "desserts",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Slice of chocolate cake."
-    },
-    {
-      id: "coke",
-      name: "Coke",
-      price: 59, // verified (reconciliation v2; production API)
-      image: null,
-      category: "drinks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Coca-Cola soft drink."
-    },
-    {
-      id: "coke-float",
-      name: "Coke Float",
-      price: 39, // verified (reconciliation v2; production API)
-      image: null,
-      category: "drinks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Coke float."
-    },
-    {
-      id: "double-cheese",
-      name: "Double Cheese Burger",
-      price: 189, // verified (reconciliation v2; production API)
-      image: null,
-      category: "burgers",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Double cheese burger."
-    },
-    {
-      id: "lemonade",
-      name: "Lemonade",
-      price: 59, // verified (reconciliation v2; production API)
-      image: null,
-      category: "drinks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Freshly squeezed lemonade."
-    },
-    {
-      id: "mountain-dew",
-      name: "Mountain Dew",
-      price: 35, // verified (reconciliation v2; production API)
-      image: null,
-      category: "drinks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Mountain Dew soft drink."
-    },
-    {
-      id: "royal",
-      name: "Royal",
-      price: 35, // verified (reconciliation v2; production API)
-      image: null,
-      category: "drinks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Royal soft drink."
-    },
-    {
-      id: "sprite",
-      name: "Sprite",
-      price: 35, // verified (reconciliation v2; production API)
-      image: null,
-      category: "drinks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Sprite soft drink."
-    },
-    {
-      id: "water",
-      name: "Bottled Water",
-      price: 25, // verified (reconciliation v2; production API)
-      image: null,
-      category: "drinks",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Bottled water."
-    },
-    {
-      id: "ice-cream",
-      name: "Ice Cream",
-      price: 79, // verified (reconciliation v2; production API)
-      image: null,
-      category: "desserts",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Ice cream scoop."
-    },
-    {
-      id: "sundae",
-      name: "Sundae",
-      price: 69, // verified (reconciliation v2; production API)
-      image: null,
-      category: "desserts",
-      qtyAvailable: 99,
-      inStock: true,
-      desc: "Ice cream sundae."
-    }
-  ]
+  categories: [{id: "burgers", "label": "Burgers"}, {id: "chicken-meals", "label": "Chicken Meals"}, {id: "pork-meals", "label": "Pork Meals"}, {id: "beef-meals", "label": "Beef Meals"}, {id: "pastas", "label": "Pastas"}, {id: "sides-and-snacks", "label": "Sides & Snacks"}, {id: "beverages-drinks", "label": "Beverages/Drinks"}, {id: "desserts", "label": "Desserts"}],
+  menu: [{id: "classic-beef-burger", name: "Classic Beef Burger", category: "burgers", price: 79, image: null, qtyAvailable: 99, inStock: true, desc: "Savory beef patty topped with melted cheese, tangy pickles, ketchup, and mustard on a toasted sesame seed bun"}, {id: "crispy-chicken-burger", name: "Crispy Chicken Burger", category: "burgers", price: 89, image: null, qtyAvailable: 99, inStock: true, desc: "Golden breaded chicken fillet layered with crisp lettuce, fresh tomato, and savory sauce on a sesame seed bun."}, {id: "double-beef-cheese-burger", name: "Double Beef Cheese Burger", category: "burgers", price: 99, image: null, qtyAvailable: 99, inStock: true, desc: "Two savory beef patties stacked with double melted cheese slices, pickles, and rich sauce on a sesame seed bun."}, {id: "crispy-chicken-rice", name: "Crispy Chicken Rice", category: "chicken-meals", price: 109, image: null, qtyAvailable: 99, inStock: true, desc: "Crispy fried chicken served with a scoop of steamed white rice and savory gravy."}, {id: "2pc-crispy-chicken-rice", name: "2-Pc Crispy Chicken Rice", category: "chicken-meals", price: 149, image: null, qtyAvailable: 99, inStock: true, desc: "Two pieces of crispy fried chicken paired with steamed white rice and savory gravy."}, {id: "chicken-nuggets", name: "Chicken Nuggets", category: "chicken-meals", price: 85, image: null, qtyAvailable: 99, inStock: true, desc: "Bite-sized golden breaded chicken nuggets with a tender white-meat interior."}, {id: "chicken-fillet", name: "Chicken Fillet", category: "chicken-meals", price: 85, image: null, qtyAvailable: 99, inStock: true, desc: "Crisp, golden-breaded boneless chicken fillet served hot."}, {id: "chicken-tenders", name: "Chicken Tenders", category: "chicken-meals", price: 109, image: null, qtyAvailable: 99, inStock: true, desc: "Crispy breaded chicken tender strips served with a creamy dipping sauce."}, {id: "chicken-poppers", name: "Chicken Poppers", category: "chicken-meals", price: 99, image: null, qtyAvailable: 99, inStock: true, desc: "Crunchy, bite-sized crispy chicken poppers made for easy snacking."}, {id: "chicken-karaage", name: "Chicken Karaage", category: "chicken-meals", price: 119, image: null, qtyAvailable: 99, inStock: true, desc: "Crispy, savory Japanese-style fried chicken bites served with dipping sauce."}, {id: "chicken-teriyaki", name: "Chicken Teriyaki", category: "chicken-meals", price: 119, image: null, qtyAvailable: 99, inStock: true, desc: "Tender chicken glazed in sweet-savory teriyaki sauce, topped with sesame seeds and scallions over steamed rice."}, {id: "orange-chicken", name: "Orange Chicken", category: "chicken-meals", price: 109, image: null, qtyAvailable: 99, inStock: true, desc: "Crispy chicken tossed in a glossy, tangy-sweet orange glaze with sesame seeds."}, {id: "crispy-chicken-bucket", name: "Crispy Chicken Bucket", category: "chicken-meals", price: 579, image: null, qtyAvailable: 99, inStock: true, desc: "Shareable bucket packed with golden, crispy fried chicken pieces�great for groups."}, {id: "fried-chicken-rice", name: "Fried Chicken Rice", category: "chicken-meals", price: 99, image: null, qtyAvailable: 99, inStock: true, desc: "Savory fried rice stir-fried with tender chicken chunks, mixed vegetables, and seasonings."}, {id: "pork-tonkatsu", name: "Pork Tonkatsu", category: "pork-meals", price: 109, image: null, qtyAvailable: 99, inStock: true, desc: "Crispy panko-breaded pork cutlet drizzled with savory tonkatsu sauce, served with steamed rice and slaw."}, {id: "letchon-kawali", name: "Letchon Kawali", category: "pork-meals", price: 99, image: null, qtyAvailable: 99, inStock: true, desc: "Crispy deep-fried pork belly served with steamed white rice and spicy vinegar dipping sauce."}, {id: "breaded-porkchop", name: "Breaded Porkchop", category: "pork-meals", price: 109, image: null, qtyAvailable: 99, inStock: true, desc: "Golden breaded bone-in porkchop served alongside a portion of steamed white rice."}, {id: "pork-sisig", name: "Pork Sisig", category: "pork-meals", price: 99, image: null, qtyAvailable: 99, inStock: true, desc: "Savory chopped pork sisig topped with fried egg, minced onions, chili peppers, and creamy dressing."}, {id: "beef-steak", name: "Beef Steak", category: "beef-meals", price: 149, image: null, qtyAvailable: 99, inStock: true, desc: "Sliced seared beef served over steamed white rice with a soft-cooked egg and saut�ed greens."}, {id: "beef-tapa", name: "Beef Tapa", category: "beef-meals", price: 99, image: null, qtyAvailable: 99, inStock: true, desc: "Savory marinated beef tapa strips served with steamed white rice and a fried egg."}, {id: "spaghetti", name: "Spaghetti", category: "pastas", price: 69, image: null, qtyAvailable: 99, inStock: true, desc: "Classic spaghetti topped with rich meat-and-tomato sauce, grated cheese, and fresh basil."}, {id: "carbonara", name: "Carbonara", category: "pastas", price: 79, image: null, qtyAvailable: 99, inStock: true, desc: "Creamy pasta tossed with savory cured meat, grated cheese, and herbs."}, {id: "fried-noodles", name: "Fried Noodles", category: "pastas", price: 49, image: null, qtyAvailable: 99, inStock: true, desc: "Wok-tossed savory fried noodles with crisp vegetables."}, {id: "fried-noodles-eggs", name: "Fried Noodles (w/ Egg)", category: "pastas", price: 59, image: null, qtyAvailable: 99, inStock: true, desc: "Savory wok-fried noodles topped with a fried egg, sesame seeds, and scallions."}, {id: "baked-macaroni", name: "Baked Macaroni", category: "sides-and-snacks", price: 69, image: null, qtyAvailable: 99, inStock: true, desc: "Creamy baked macaroni topped with a golden, bubbly cheese crust."}, {id: "salted-french-fries", name: "French Fries", category: "sides-and-snacks", price: 49, image: null, qtyAvailable: 99, inStock: true, desc: "Crispy, golden salted french fries served hot with ketchup."}, {id: "cheese-french-fries", name: "Cheese Fries", category: "sides-and-snacks", price: 59, image: null, qtyAvailable: 99, inStock: true, desc: "Golden french fries smothered in warm, melted cheese sauce."}, {id: "cheese-sticks", name: "Cheese Sticks", category: "sides-and-snacks", price: 49, image: null, qtyAvailable: 99, inStock: true, desc: "Crispy breaded cheese sticks served with tangy marinara dipping sauce."}, {id: "hashbrowns", name: "Hashbrowns", category: "sides-and-snacks", price: 49, image: null, qtyAvailable: 99, inStock: true, desc: "Golden, crispy shredded potato hashbrowns fried until crunchy."}, {id: "nachos", name: "Nachos", category: "sides-and-snacks", price: 39, image: null, qtyAvailable: 99, inStock: true, desc: "Crispy tortilla chips loaded with melted cheese and seasoned meat topping."}, {id: "cheesy-hotdog-sandwich", name: "Cheesy Hotdog Sandwich", category: "sides-and-snacks", price: 49, image: null, qtyAvailable: 99, inStock: true, desc: "Savory hotdog tucked in a soft bun with condiments and melted cheese."}, {id: "cheesy-hotdog-sandwich-overload", name: "Cheesy Hotdog Sandwich Overload", category: "sides-and-snacks", price: 79, image: null, qtyAvailable: 99, inStock: true, desc: "Loaded hotdog on a sesame bun topped with shredded cheese, mustard, and crisp lettuce."}, {id: "egg-sandwich", name: "Egg Sandwich", category: "sides-and-snacks", price: 40, image: null, qtyAvailable: 99, inStock: true, desc: "Warm, soft sandwich bun filled with savory cooked egg."}, {id: "egg-cheese-sandwich", name: "Egg Cheese Sandwich", category: "sides-and-snacks", price: 49, image: null, qtyAvailable: 99, inStock: true, desc: "Toasted sesame bun layered with savory egg, melted cheese, and crispy bacon."}, {id: "steamed-rice", name: "Steamed Rice", category: "sides-and-snacks", price: 25, image: null, qtyAvailable: 99, inStock: true, desc: "A warm bowl of fluffy, steamed white rice."}, {id: "coke", name: "Coke", category: "beverages-drinks", price: 35, image: null, qtyAvailable: 99, inStock: true, desc: "Chilled, refreshing Coca-Cola served over ice."}, {id: "sprite", name: "Sprite", category: "beverages-drinks", price: 35, image: null, qtyAvailable: 99, inStock: true, desc: "Crisp, lemon-lime Sprite served chilled over ice."}, {id: "royal", name: "Royal", category: "beverages-drinks", price: 35, image: null, qtyAvailable: 99, inStock: true, desc: "Refreshing Royal orange soda served chilled over ice."}, {id: "mountain-dew", name: "Mountain Dew", category: "beverages-drinks", price: 35, image: null, qtyAvailable: 99, inStock: true, desc: "Bold, citrus-flavored Mountain Dew served chilled over ice."}, {id: "iced-tea", name: "Iced Tea", category: "beverages-drinks", price: 39, image: null, qtyAvailable: 99, inStock: true, desc: "Chilled, refreshing iced tea served over ice with a lemon wedge."}, {id: "lemonade", name: "Lemonade", category: "beverages-drinks", price: 39, image: null, qtyAvailable: 99, inStock: true, desc: "Tangy, refreshing lemonade served chilled with ice and lemon slices."}, {id: "coke-float", name: "Coke float", category: "beverages-drinks", price: 59, image: null, qtyAvailable: 99, inStock: true, desc: "Chilled Coca-Cola topped with creamy ice cream, whipped cream, and a cherry."}, {id: "choco-float", name: "Choco float", category: "beverages-drinks", price: 49, image: null, qtyAvailable: 99, inStock: true, desc: "Chilled chocolate float topped with creamy ice cream."}, {id: "sundae", name: "Sundae", category: "desserts", price: 39, image: null, qtyAvailable: 99, inStock: true, desc: "Creamy soft-serve topped with rich chocolate fudge sauce."}, {id: "chocolate-cake", name: "Chocolate Cake", category: "desserts", price: 60, image: null, qtyAvailable: 99, inStock: true, desc: "Rich, moist chocolate layer cake finished with chocolate frosting and curls."}, {id: "ice-cream", name: "Ice Cream", category: "desserts", price: 25, image: null, qtyAvailable: 99, inStock: true, desc: "Creamy scoop of sweet ice cream served in a dessert cup with wafer and fruit garnish."}]
 };
 
 const PENDING_KEY = "crispy-haven-kiosk:pending-orders";
 const REJECTED_KEY = "crispy-haven-kiosk:rejected-orders";
+const SYNCED_KEY = "crispy-haven-kiosk:synced-orders";
 
 // ----- online / offline state ----------------------------------------------
 let online = navigator.onLine !== false;
 let wasOffline = false;
 const listeners = new Set();
+const pendingSyncListeners = new Set();
+let flushPromise = null;
 
 export function isOnline() {
   return online;
@@ -546,12 +64,19 @@ if (typeof window !== "undefined") {
 function readPending() {
   try {
     const raw = localStorage.getItem(PENDING_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
 }
 
 function writePending(orders) {
-  try { localStorage.setItem(PENDING_KEY, JSON.stringify(orders)); } catch { /* storage unavailable */ }
+  try {
+    const serialized = JSON.stringify(orders);
+    localStorage.setItem(PENDING_KEY, serialized);
+    return localStorage.getItem(PENDING_KEY) === serialized;
+  } catch {
+    return false;
+  }
 }
 
 export function getPendingOrders() { return readPending(); }
@@ -561,17 +86,63 @@ export function getPendingCount() { return readPending().length; }
 function readRejected() {
   try {
     const raw = localStorage.getItem(REJECTED_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
 }
 
 function writeRejected(orders) {
-  try { localStorage.setItem(REJECTED_KEY, JSON.stringify(orders)); } catch { /* storage unavailable */ }
+  try {
+    const serialized = JSON.stringify(orders);
+    localStorage.setItem(REJECTED_KEY, serialized);
+    return localStorage.getItem(REJECTED_KEY) === serialized;
+  } catch {
+    return false;
+  }
 }
 
 export function getRejectedOrders() { return readRejected(); }
 
 export function getRejectedCount() { return readRejected().length; }
+
+function readSynced() {
+  try {
+    const raw = localStorage.getItem(SYNCED_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+function writeSynced(orders) {
+  try {
+    const serialized = JSON.stringify(orders);
+    localStorage.setItem(SYNCED_KEY, serialized);
+    return localStorage.getItem(SYNCED_KEY) === serialized;
+  } catch {
+    return false;
+  }
+}
+
+export function getSyncedOrder(localId) {
+  if (!localId) return null;
+  return readSynced().find((entry) => entry.id === localId) || null;
+}
+
+export function getRejectedOrder(localId) {
+  if (!localId) return null;
+  return readRejected().find((entry) => entry.id === localId) || null;
+}
+
+export function onPendingSync(fn) {
+  pendingSyncListeners.add(fn);
+  return () => pendingSyncListeners.delete(fn);
+}
+
+function publishPendingSync(result) {
+  for (const listener of pendingSyncListeners) {
+    try { listener(result); } catch { /* one observer must not block queue persistence */ }
+  }
+}
 
 function getResponseErrorMessage(data, statusText) {
   const error = data?.error;
@@ -601,7 +172,19 @@ function queueOrder(payload) {
     status: "queued"
   };
   pending.push(entry);
-  writePending(pending);
+  if (!writePending(pending)) {
+    throw new ApiError(
+      0,
+      "This device could not save the offline order. Check browser storage settings or reconnect before trying again.",
+      { error: { code: "OFFLINE_QUEUE_STORAGE_UNAVAILABLE" } }
+    );
+  }
+  publishPendingSync({
+    synced: [],
+    rejected: [],
+    pendingCount: getPendingCount(),
+    rejectedCount: getRejectedCount()
+  });
   return {
     orderId: localRef,
     orderNumber: localRef,
@@ -696,6 +279,7 @@ export const Orders = {
     const body = {
       orderType: payload.orderType,
       clientRef: payload.clientRef,
+      tableNumber: payload.tableNumber || null,
       items: (Array.isArray(payload.items) ? payload.items : []).map((i) => ({
         id: i.id,
         quantity: i.quantity
@@ -703,47 +287,101 @@ export const Orders = {
     };
     // Already offline â†’ queue immediately without attempting the request.
     if (!isOnline()) {
-      return queueOrder(payload);
+      return queueOrder(body);
     }
     try {
-      const result = await submitOrder(payload, signal);
-      return result;
+      return await submitOrder(body, signal);
     } catch (err) {
       if (err.name === "AbortError") throw err;
       // Definite rejections (4xx) are not retried or queued.
       if (err.status && err.status >= 400 && err.status < 500) throw err;
       setOnline(false);
-      return queueOrder(payload);
+      return queueOrder(body);
     }
   }
 };
 
-export async function flushPending() {
+export function flushPending() {
+  if (flushPromise) return flushPromise;
+  flushPromise = flushPendingInternal().finally(() => {
+    flushPromise = null;
+  });
+  return flushPromise;
+}
+
+async function flushPendingInternal() {
   const pending = readPending();
   if (!pending.length) return 0;
   const remaining = [];
   const rejected = [];
+  const synced = [];
   let flushed = 0; // orders successfully replayed to Kong
+
   for (const entry of pending) {
     try {
-      await submitOrder(
+      const result = await submitOrder(
         { orderType: entry.orderType || "dine-in", clientRef: entry.clientRef, items: entry.items, tableNumber: entry.tableNumber },
         undefined
       );
+      if (
+        !result?.orderId ||
+        result.total == null ||
+        !Number.isFinite(Number(result.total)) ||
+        typeof result.currency !== "string" ||
+        !result.currency.trim()
+      ) {
+        throw new Error("The gateway did not return an authoritative order number and total during offline synchronization.");
+      }
+      synced.push({
+        id: entry.id,
+        clientRef: entry.clientRef,
+        syncedAt: Date.now(),
+        order: {
+          orderId: result.orderId,
+          displayOrderNumber: result.displayOrderNumber || null,
+          publicOrderNumber: result.publicOrderNumber || result.orderId,
+          tableNumber: result.tableNumber || entry.tableNumber || null,
+          total: Number(result.total),
+          currency: result.currency
+        }
+      });
       flushed++;
     } catch (err) {
       // Definite rejections (4xx) are not retried — they are moved to rejected.
       if (err.status && err.status >= 400 && err.status < 500) {
-        rejected.push({ ...entry, status: "rejected", rejectedAt: Date.now(), rejectionCode: err.status });
+        rejected.push({
+          ...entry,
+          status: "rejected",
+          rejectedAt: Date.now(),
+          rejectionCode: err.status,
+          rejectionMessage: err.message || "The server rejected this offline order."
+        });
         continue;
       }
       remaining.push(entry);
     }
   }
-  writePending(remaining);
-  if (rejected.length) {
-    const existing = readRejected();
-    writeRejected([...existing, ...rejected]);
+
+  // Persist the authoritative result mappings before removing queue entries.
+  // If any storage write fails, leave the original queue intact so a later replay
+  // can safely recover using the same server-side idempotency clientRef.
+  if (synced.length) {
+    const byLocalId = new Map(readSynced().map((entry) => [entry.id, entry]));
+    for (const entry of synced) byLocalId.set(entry.id, entry);
+    if (!writeSynced([...byLocalId.values()].slice(-50))) return 0;
   }
+  if (rejected.length) {
+    const byLocalId = new Map(readRejected().map((entry) => [entry.id, entry]));
+    for (const entry of rejected) byLocalId.set(entry.id, entry);
+    if (!writeRejected([...byLocalId.values()].slice(-50))) return 0;
+  }
+  if (!writePending(remaining)) return 0;
+
+  publishPendingSync({
+    synced,
+    rejected,
+    pendingCount: remaining.length,
+    rejectedCount: getRejectedCount()
+  });
   return flushed;
 }

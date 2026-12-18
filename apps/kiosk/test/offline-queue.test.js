@@ -9,7 +9,8 @@ import {
 // Import adapter functions from api.js (now importable thanks to config.js null-safety)
 import {
   ApiError, validateCart, Orders, flushPending, getPendingOrders, getPendingCount,
-  getRejectedOrders, getRejectedCount, setOnline, isOnline, Menu, FALLBACK_MENU
+  getRejectedOrders, getRejectedCount, getRejectedOrder, getSyncedOrder, onPendingSync,
+  setOnline, isOnline, Menu, FALLBACK_MENU
 } from "../src/lib/api.js";
 
 // ----- Mock browser globals -----
@@ -93,6 +94,40 @@ test("serializeAttempt stores SUBMITTING/UNKNOWN/CONFIRMED states", () => {
   assert.ok(serializeAttempt({ ...initialAttempt(), status: STATUS.CONFIRMED, order: { orderId: "1" } }));
 });
 
+test("attemptReducer promotes a queued order to server-confirmed data", () => {
+  const queued = {
+    ...initialAttempt(),
+    status: STATUS.CONFIRMED,
+    lines: [{ id: "iced-tea", quantity: 1, price: 49 }],
+    order: { orderId: "local-1", isQueued: true }
+  };
+  const synced = attemptReducer(queued, {
+    type: "SYNCED",
+    order: { orderId: "srv-1", displayOrderNumber: "00001", total: 39, currency: "PHP" }
+  });
+  assert.equal(synced.status, STATUS.CONFIRMED);
+  assert.equal(synced.order.orderId, "srv-1");
+  assert.equal(synced.order.total, 39);
+  assert.equal(synced.order.isQueued, false);
+});
+
+test("attemptReducer marks a replayed queue rejection and preserves cart lines", () => {
+  const queued = {
+    ...initialAttempt(),
+    status: STATUS.CONFIRMED,
+    lines: [{ id: "choco-float", quantity: 1, price: 39 }],
+    order: { orderId: "local-2", isQueued: true }
+  };
+  const rejected = attemptReducer(queued, {
+    type: "QUEUE_REJECTED",
+    error: "Insufficient stock for Choco Float."
+  });
+  assert.equal(rejected.status, STATUS.REJECTED);
+  assert.equal(rejected.order, null);
+  assert.equal(rejected.error, "Insufficient stock for Choco Float.");
+  assert.deepEqual(rejected.lines, queued.lines);
+});
+
 test("restoreAttempt restores CONFIRMED with orderId", () => {
   const restored = restoreAttempt(JSON.stringify({ ...initialAttempt(), status: STATUS.CONFIRMED, order: { orderId: "ord-1" } }));
   assert.equal(restored.status, STATUS.CONFIRMED);
@@ -123,9 +158,12 @@ test("restoreAttempt returns initialAttempt for IDLE status", () => {
 
 test("Orders.create queues order locally when offline", async () => {
   setOnline(false);
+  let queueEvent = null;
+  const unsubscribe = onPendingSync((event) => { queueEvent = event; });
   const result = await Orders.create({
     orderType: "dine-in",
     clientRef: "kiosk-test-1",
+    tableNumber: "T07",
     items: [{ id: "chicken-burger", quantity: 2 }]
   });
   assert.equal(result.status, "queued");
@@ -134,10 +172,41 @@ test("Orders.create queues order locally when offline", async () => {
   assert.equal(pending.length, 1);
   assert.equal(pending[0].clientRef, "kiosk-test-1");
   assert.equal(pending[0].orderType, "dine-in");
+  assert.equal(pending[0].tableNumber, "T07");
   assert.equal(pending[0].items.length, 1);
   assert.equal(pending[0].items[0].id, "chicken-burger");
   assert.equal(pending[0].items[0].quantity, 2);
   assert.equal(pending[0].status, "queued");
+  assert.equal(getPendingCount(), 1);
+  assert.equal(queueEvent.pendingCount, 1);
+  unsubscribe();
+});
+
+test("Orders.create refuses to claim an offline order was saved when browser storage fails", async () => {
+  setOnline(false);
+  const originalSetItem = mockLocalStorage.setItem;
+  mockLocalStorage.setItem = function (key, value) {
+    if (key === "crispy-haven-kiosk:pending-orders") throw new Error("QuotaExceededError");
+    return originalSetItem.call(this, key, value);
+  };
+  try {
+    await assert.rejects(
+      Orders.create({
+        orderType: "take-out",
+        clientRef: "kiosk-storage-failure",
+        items: [{ id: "iced-tea", quantity: 1 }]
+      }),
+      (error) => {
+        assert.ok(error instanceof ApiError);
+        assert.equal(error.code, "OFFLINE_QUEUE_STORAGE_UNAVAILABLE");
+        assert.match(error.message, /could not save the offline order/i);
+        return true;
+      }
+    );
+    assert.equal(getPendingCount(), 0);
+  } finally {
+    mockLocalStorage.setItem = originalSetItem;
+  }
 });
 
 test("Orders.create submits to Kong when online", async () => {
@@ -150,15 +219,17 @@ test("Orders.create submits to Kong when online", async () => {
     return new Response(JSON.stringify({ orderId: "srv-999" }), { status: 200 });
   };
   const result = await Orders.create({
-    orderType: "take-out",
+    orderType: "dine-in",
     clientRef: "kiosk-test-2",
+    tableNumber: "T07",
     items: [{ id: "iced-tea", quantity: 1 }]
   }, undefined);
   assert.equal(result.orderId, "srv-999");
   assert.equal(fetchCalls.length, 1);
   const body = JSON.parse(capturedBody);
   assert.equal(body.clientRef, "kiosk-test-2");
-  assert.equal(body.orderType, "take-out");
+  assert.equal(body.orderType, "dine-in");
+  assert.equal(body.tableNumber, "T07");
   assert.equal(body.items.length, 1);
   assert.equal(body.items[0].id, "iced-tea");
   assert.equal(body.items[0].quantity, 1);
@@ -233,7 +304,7 @@ test("flushPending replays queued orders and removes them on success", async () 
       id: "local-1",
       clientRef: "kiosk-replay-1",
       orderType: "dine-in",
-      tableNumber: null,
+      tableNumber: "T07",
       items: [{ id: "chicken-burger", quantity: 1 }],
       createdAt: Date.now(),
       status: "queued"
@@ -241,21 +312,122 @@ test("flushPending replays queued orders and removes them on success", async () 
   ]);
 
   let replayed = false;
+  const syncEvents = [];
+  const unsubscribe = onPendingSync((event) => syncEvents.push(event));
   globalThis.fetch = async (url, options = {}) => {
     fetchCalls.push({ url, options });
     if (String(url).includes("/orders")) {
       replayed = true;
       const body = JSON.parse(options.body);
       assert.equal(body.clientRef, "kiosk-replay-1");
-      return new Response(JSON.stringify({ orderId: "srv-replay-1" }), { status: 200 });
+      assert.equal(body.tableNumber, "T07");
+      return new Response(JSON.stringify({
+        orderId: "srv-replay-1",
+        displayOrderNumber: "00001",
+        publicOrderNumber: "srv-replay-1",
+        total: 39,
+        currency: "PHP"
+      }), { status: 200 });
     }
     return new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
   };
 
   const count = await flushPending();
+  unsubscribe();
   assert.equal(count, 1);
   assert.equal(replayed, true);
   assert.equal(getPendingOrders().length, 0); // removed from pending after success
+  assert.equal(getSyncedOrder("local-1").order.orderId, "srv-replay-1");
+  assert.equal(getSyncedOrder("local-1").order.total, 39);
+  assert.equal(getSyncedOrder("local-1").order.currency, "PHP");
+  assert.equal(getSyncedOrder("local-1").order.tableNumber, "T07");
+  assert.equal(syncEvents.length, 1);
+  assert.equal(syncEvents[0].synced[0].id, "local-1");
+});
+
+test("flushPending retains the queue when synced-result storage fails, then recovers idempotently", async () => {
+  const pendingEntry = {
+    id: "local-storage-sync-failure",
+    clientRef: "kiosk-storage-sync-failure",
+    orderType: "take-out",
+    tableNumber: null,
+    items: [{ id: "iced-tea", quantity: 1 }],
+    createdAt: Date.now(),
+    status: "queued"
+  };
+  mockLocalStorage._store["crispy-haven-kiosk:pending-orders"] = JSON.stringify([pendingEntry]);
+  const originalSetItem = mockLocalStorage.setItem;
+  let failSyncedWrite = true;
+  mockLocalStorage.setItem = function (key, value) {
+    if (key === "crispy-haven-kiosk:synced-orders" && failSyncedWrite) {
+      throw new Error("QuotaExceededError");
+    }
+    return originalSetItem.call(this, key, value);
+  };
+  let replayCount = 0;
+  globalThis.fetch = async () => {
+    replayCount += 1;
+    return new Response(JSON.stringify({
+      orderId: "srv-storage-recovery",
+      displayOrderNumber: "00042",
+      publicOrderNumber: "srv-storage-recovery",
+      total: 49,
+      currency: "PHP"
+    }), { status: 201 });
+  };
+
+  try {
+    assert.equal(await flushPending(), 0);
+    assert.equal(getPendingOrders().length, 1);
+    assert.equal(getSyncedOrder(pendingEntry.id), null);
+    failSyncedWrite = false;
+    assert.equal(await flushPending(), 1);
+    assert.equal(getPendingOrders().length, 0);
+    assert.equal(getSyncedOrder(pendingEntry.id).order.orderId, "srv-storage-recovery");
+    assert.equal(replayCount, 2, "Replay must reuse the same clientRef and resolve to the same idempotent server order.");
+  } finally {
+    mockLocalStorage.setItem = originalSetItem;
+  }
+});
+
+test("flushPending retains the queue when pending removal storage fails", async () => {
+  const pendingEntry = {
+    id: "local-pending-write-failure",
+    clientRef: "kiosk-pending-write-failure",
+    orderType: "take-out",
+    tableNumber: null,
+    items: [{ id: "iced-tea", quantity: 1 }],
+    createdAt: Date.now(),
+    status: "queued"
+  };
+  mockLocalStorage._store["crispy-haven-kiosk:pending-orders"] = JSON.stringify([pendingEntry]);
+  const originalSetItem = mockLocalStorage.setItem;
+  let failPendingWrite = true;
+  mockLocalStorage.setItem = function (key, value) {
+    if (key === "crispy-haven-kiosk:pending-orders" && failPendingWrite) {
+      throw new Error("QuotaExceededError");
+    }
+    return originalSetItem.call(this, key, value);
+  };
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    orderId: "srv-pending-recovery",
+    displayOrderNumber: "00043",
+    publicOrderNumber: "srv-pending-recovery",
+    total: 49,
+    currency: "PHP"
+  }), { status: 201 });
+
+  try {
+    assert.equal(await flushPending(), 0);
+    assert.equal(getPendingOrders().length, 1);
+    assert.equal(getSyncedOrder(pendingEntry.id).order.orderId, "srv-pending-recovery");
+    failPendingWrite = false;
+    assert.equal(await flushPending(), 1);
+    assert.equal(getPendingOrders().length, 0);
+    assert.equal(getSyncedOrder(pendingEntry.id).order.orderId, "srv-pending-recovery");
+  } finally {
+    mockLocalStorage.setItem = originalSetItem;
+  }
 });
 
 test("flushPending preserves order in pending on temporary failure (5xx)", async () => {
@@ -279,6 +451,27 @@ test("flushPending preserves order in pending on temporary failure (5xx)", async
   assert.equal(count, 0); // none successfully replayed
   assert.equal(getPendingOrders().length, 1); // still in pending
   assert.equal(getPendingOrders()[0].status, "queued");
+});
+
+test("flushPending keeps an order pending when the gateway omits the authoritative total", async () => {
+  mockLocalStorage._store["crispy-haven-kiosk:pending-orders"] = JSON.stringify([
+    {
+      id: "local-no-total",
+      clientRef: "kiosk-no-total",
+      orderType: "take-out",
+      tableNumber: null,
+      items: [{ id: "iced-tea", quantity: 1 }],
+      createdAt: Date.now(),
+      status: "queued"
+    }
+  ]);
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ orderId: "srv-no-total" }), { status: 201 });
+
+  const count = await flushPending();
+  assert.equal(count, 0);
+  assert.equal(getPendingOrders().length, 1);
+  assert.equal(getSyncedOrder("local-no-total"), null);
 });
 
 test("flushPending moves permanently rejected order (4xx) to rejected list", async () => {
@@ -306,6 +499,8 @@ test("flushPending moves permanently rejected order (4xx) to rejected list", asy
   assert.equal(rejected[0].status, "rejected");
   assert.equal(rejected[0].clientRef, "kiosk-replay-3");
   assert.equal(rejected[0].rejectionCode, 400);
+  assert.equal(rejected[0].rejectionMessage, "Invalid item in order");
+  assert.equal(getRejectedOrder("local-3").rejectionMessage, "Invalid item in order");
 });
 
 test("flushPending with empty pending returns 0", async () => {

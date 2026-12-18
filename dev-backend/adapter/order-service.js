@@ -73,7 +73,7 @@ export async function readMenu() {
   const menu = [];
 
   for (const item of items) {
-    const price = Number(item.standard_rate) || listed[item.item_code] || 0;
+    const price = listed[item.item_code] || Number(item.standard_rate) || 0;
     if (price <= 0) continue;
     const isStockItem = item.is_stock_item === undefined
       ? true
@@ -104,14 +104,14 @@ export async function findOrder(id) {
   return callDomain("get_order", { sales_order: String(id) }, "GET");
 }
 
-async function resolveClientReferenceReplay(clientRef, wanted, orderType) {
+async function resolveClientReferenceReplay(clientRef, wanted, orderType, tableNumber) {
   const lookup = await callDomain(
     "get_order_by_client_reference",
     { client_reference: clientRef },
     "GET"
   );
   if (!lookup?.order) return null;
-  if (!sameOrderRequest(lookup.order, wanted, orderType)) {
+  if (!sameOrderRequest(lookup.order, wanted, orderType, tableNumber)) {
     throw new HttpError(
       409,
       "The client reference was already used for a different order request.",
@@ -130,6 +130,10 @@ export async function createOrder(body) {
 
   const clientRef = String(body?.clientRef || "").trim();
   if (!validClientRef(clientRef)) throw new HttpError(400, "Invalid client reference.");
+  const tableNumber = String(body?.tableNumber || "").trim().toUpperCase();
+  if (tableNumber && (body.orderType !== "dine-in" || !/^T[0-9]{2}$/.test(tableNumber))) {
+    throw new HttpError(400, "Table number must use the format T07 and is only valid for Dine-in orders.");
+  }
   const { wanted } = itemsResult;
   const { menu } = await readMenu();
   const menuById = new Map(menu.map((item) => [item.id, item]));
@@ -151,7 +155,8 @@ export async function createOrder(body) {
       const replay = await resolveClientReferenceReplay(
         clientRef,
         wanted,
-        body.orderType
+        body.orderType,
+        tableNumber
       );
       if (replay) return replay;
       throw preflightError;
@@ -162,6 +167,7 @@ export async function createOrder(body) {
     try {
       const order = await callDomain("create_order", {
         order_type: body.orderType === "dine-in" ? "Dine-in" : "Take-out",
+        table_number: tableNumber || null,
         client_reference: clientRef,
         items: [...wanted].map(([item_code, qty]) => ({ item_code, qty }))
       });
@@ -171,7 +177,8 @@ export async function createOrder(body) {
       const replay = await resolveClientReferenceReplay(
         clientRef,
         wanted,
-        body.orderType
+        body.orderType,
+        tableNumber
       );
       if (replay) return replay;
       throw error;
@@ -185,10 +192,17 @@ export function toPublicOrder(order) {
     throw new Error("ERPNext did not return a public order reference.");
   }
   const displayOrderNumber = String(order?.id || "").match(/-(\d+)$/)?.[1];
+  const total = order?.total == null ? null : Number(order.total);
+  const currency = typeof order?.currency === "string" ? order.currency.trim() : "";
   return {
     orderId: publicOrderRef,
     publicOrderNumber: publicOrderRef,
     ...(displayOrderNumber ? { displayOrderNumber } : {}),
+    ...(typeof order?.table_number === "string" && order.table_number.trim()
+      ? { tableNumber: order.table_number.trim() }
+      : {}),
+    ...(Number.isFinite(total) && total >= 0 ? { total } : {}),
+    ...(currency ? { currency } : {}),
     paymentStatus: order.payment_status,
     fulfillmentStatus: order.status
   };
@@ -271,9 +285,10 @@ function hasOnlyKeys(value, allowed) {
     allowed.every((key) => Object.prototype.hasOwnProperty.call(value, key));
 }
 
-function sameOrderRequest(order, wanted, orderType) {
+function sameOrderRequest(order, wanted, orderType, tableNumber) {
   const expectedType = orderType === "dine-in" ? "Dine-in" : "Take-out";
   if (order.order_type !== expectedType) return false;
+  if (String(order.table_number || "") !== String(tableNumber || "")) return false;
   const existing = new Map(
     (order.items || []).map((item) => [String(item.item_code), Number(item.quantity)])
   );

@@ -1118,7 +1118,7 @@ export default function CashierApp() {
             onCashClear={() => setCashInput("")}
             onClose={async () => {
               if (submitting || demoAttemptLoading) return;
-              if (demoAttempt?.state === "PENDING") await cancelDemoAttempt();
+              if (demoAttempt?.state === "PENDING" && !(await cancelDemoAttempt())) return;
               setShowCardPayment(false);
               setPaymentResult(null);
             }}

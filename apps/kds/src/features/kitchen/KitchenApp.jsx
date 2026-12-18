@@ -461,7 +461,14 @@ export default function KdsApp() {
       return;
     }
     let active = true;
+    let refreshing = false;
+    let refreshAgain = false;
     const refresh = async () => {
+      if (refreshing) {
+        refreshAgain = true;
+        return;
+      }
+      refreshing = true;
       const requestSequence = ++refreshSequenceRef.current;
       try {
         const queue = await Orders.kitchenQueue();
@@ -501,6 +508,11 @@ export default function KdsApp() {
         }
       } finally {
         if (active && requestSequence === refreshSequenceRef.current) setLoading(false);
+        refreshing = false;
+        if (active && refreshAgain) {
+          refreshAgain = false;
+          void refresh();
+        }
       }
     };
     refreshOrdersRef.current = refresh;

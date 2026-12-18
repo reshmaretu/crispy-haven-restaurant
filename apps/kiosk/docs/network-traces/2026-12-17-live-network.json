@@ -1,0 +1,9 @@
+﻿{
+    "app":  "Kiosk",
+    "method":  "GET",
+    "url":  "http://127.0.0.1:5183/api/v1/menu",
+    "status":  200,
+    "timestamp":  "2026-12-18T00:08:39.2711718+08:00",
+    "categoryCount":  8,
+    "responseSummary":  "Menu catalog JSON returned through Vite proxy; product image requests excluded."
+}

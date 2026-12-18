@@ -263,11 +263,15 @@ export default function CardPaymentTerminal({
     setWalletCancelDialogOpen(true);
   }
 
-  function requestClose() {
+  async function requestClose() {
     if (disabled || isClosing) return;
     if (paymentMethod === "E-Wallet" && demoAttemptState === "PENDING") {
       requestWalletCancellation(true);
       return;
+    }
+    if (paymentMethod === "Card" && demoAttemptState === "PENDING") {
+      const cancelled = await onCancelPaymentAttempt?.();
+      if (cancelled !== true) return;
     }
     closeTerminal();
   }

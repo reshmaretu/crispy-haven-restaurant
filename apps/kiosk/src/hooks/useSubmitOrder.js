@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { Orders } from "../lib/api.js";
+import { Orders, getRejectedOrder, getSyncedOrder, onPendingSync } from "../lib/api.js";
 import { validateCart } from "../lib/api.js";
 import {
   STATUS, attemptReducer, initialAttempt, newClientRef, restoreAttempt, serializeAttempt
@@ -25,6 +25,30 @@ export function useSubmitOrder() {
   const inFlight = useRef(false);
 
   useEffect(() => { store.set(serializeAttempt(attempt)); }, [attempt]);
+
+  useEffect(() => {
+    const applyQueueResult = (result = {}) => {
+      const current = latest.current;
+      if (current.status !== STATUS.CONFIRMED || !current.order?.isQueued) return;
+      const localId = current.order.orderId;
+      const rejected = result.rejected?.find((entry) => entry.id === localId) || getRejectedOrder(localId);
+      if (rejected) {
+        dispatch({
+          type: "QUEUE_REJECTED",
+          error: rejected.rejectionMessage || "The server rejected this offline order. Please review it and try again."
+        });
+        return;
+      }
+      const synced = result.synced?.find((entry) => entry.id === localId) || getSyncedOrder(localId);
+      if (synced?.order?.orderId) {
+        dispatch({ type: "SYNCED", order: synced.order });
+      }
+    };
+
+    const unsubscribe = onPendingSync(applyQueueResult);
+    applyQueueResult();
+    return unsubscribe;
+  }, []);
 
   const submit = useCallback(async (cartLines, orderType, tableNumber) => {
     if (inFlight.current) return;
@@ -55,14 +79,33 @@ export function useSubmitOrder() {
     const timer = setTimeout(() => ctrl.abort(), SUBMIT_TIMEOUT_MS);
     try {
       const res = await Orders.create(
-        { orderType: type, clientRef, items: (Array.isArray(lines) ? lines : []).map(({ id, quantity }) => ({ id, quantity })) },
+        {
+          orderType: type,
+          clientRef,
+          tableNumber: table || null,
+          items: (Array.isArray(lines) ? lines : []).map(({ id, quantity }) => ({ id, quantity }))
+        },
         ctrl.signal
       );
       if (!res || !res.orderId) throw new Error("Response had no order number"); // no status => treated as unknown
+      if (
+        res.status !== "queued" &&
+        (
+          res.total == null ||
+          !Number.isFinite(Number(res.total)) ||
+          typeof res.currency !== "string" ||
+          !res.currency.trim()
+        )
+      ) {
+        throw new Error("The order gateway did not return an authoritative total. Check the same order reference before retrying.");
+      }
       const order = {
         orderId: res.orderId,
         displayOrderNumber: res.displayOrderNumber || null,
-        publicOrderNumber: res.publicOrderNumber || res.orderId
+        publicOrderNumber: res.publicOrderNumber || res.orderId,
+        tableNumber: res.tableNumber || table || null,
+        total: res.total != null && Number.isFinite(Number(res.total)) ? Number(res.total) : null,
+        currency: typeof res.currency === "string" ? res.currency : null
       };
       if (res.status === "queued") {
         dispatch({ type: "CONFIRMED", order: { ...order, isQueued: true } });
@@ -78,8 +121,8 @@ export function useSubmitOrder() {
   }, []);
 
   const reset = useCallback(() => { store.set(null); dispatch({ type: "RESET" }); }, []);
-  const confirmRecovered = useCallback((orderId) => {
-    dispatch({ type: "CONFIRMED", order: { orderId } });
+  const confirmRecovered = useCallback((order) => {
+    dispatch({ type: "CONFIRMED", order: { ...order, isQueued: false } });
   }, []);
 
   return { attempt, submit, reset, confirmRecovered, isSubmitting: attempt.status === STATUS.SUBMITTING };

@@ -25,7 +25,15 @@ if (-not (Test-Path -LiteralPath $envPath)) {
 }
 
 $values = Read-EnvFile -Path $envPath
-$site = Get-FrappeSiteName -EnvPath $envPath
+$site = if ($Scope -eq 'Application') {
+    Get-EnvValue -Path $envPath -Name 'ERPNEXT_SITE'
+}
+else {
+    Get-FrappeSiteName -EnvPath $envPath
+}
+if ($Scope -eq 'Application' -and -not $site) {
+    throw 'ERPNEXT_SITE is required in .env for Application-scope verification.'
+}
 $frappePort = Get-EnvValue -Path $envPath -Name 'FRAPPE_HTTP_PORT' -Default '8081'
 $kongPort = Get-EnvValue -Path $envPath -Name 'KONG_PROXY_HOST_PORT' -Default '8003'
 $adminPassword = Get-EnvValue -Path $envPath -Name 'SITE_ADMIN_PASSWORD'
@@ -35,10 +43,12 @@ $adminPassword = Get-EnvValue -Path $envPath -Name 'SITE_ADMIN_PASSWORD'
 $frappeBind = Get-BindAddress -EnvPath $envPath -Name 'FRAPPE_HTTP_BIND_ADDRESS' -Default '127.0.0.1'
 $kongBind = Get-BindAddress -EnvPath $envPath -Name 'KONG_PROXY_BIND_ADDRESS' -Default '127.0.0.1'
 if (-not $FrappeHost) {
-    $FrappeHost = if (Test-IsLoopbackBindAddress -Address $frappeBind) { '127.0.0.1' } else { $frappeBind }
+    # A wildcard bind address is for listening, not a useful destination. Verify
+    # the local service through loopback unless an explicit remote host is given.
+    $FrappeHost = if ((Test-IsLoopbackBindAddress -Address $frappeBind) -or $frappeBind -in @('0.0.0.0', '::')) { '127.0.0.1' } else { $frappeBind }
 }
 if (-not $KongHost) {
-    $KongHost = if (Test-IsLoopbackBindAddress -Address $kongBind) { '127.0.0.1' } else { $kongBind }
+    $KongHost = if ((Test-IsLoopbackBindAddress -Address $kongBind) -or $kongBind -in @('0.0.0.0', '::')) { '127.0.0.1' } else { $kongBind }
 }
 
 # In infrastructure-only mode every /api/v1 business route answers 503 and the
@@ -46,8 +56,20 @@ if (-not $KongHost) {
 # that is actually configured instead of assuming the business APIs are on.
 $infrastructureOnly = Test-InfrastructureOnly -EnvPath $envPath
 $erpnextUrl = Get-EnvValue -Path $envPath -Name 'ERPNEXT_URL' -Default 'http://frappe-backend:8000'
+if ($Scope -eq 'Application' -and -not $PSBoundParameters.ContainsKey('FrappeHost')) {
+    [System.Uri]$remoteFrappeUri = $null
+    if ([System.Uri]::TryCreate($erpnextUrl, [System.UriKind]::Absolute, [ref]$remoteFrappeUri)) {
+        $FrappeHost = $remoteFrappeUri.Host
+        $frappePort = $remoteFrappeUri.Port
+    }
+}
 
-$frappeArgs = Get-BackendComposeArgs -RepoRoot $repoRoot -ScriptRoot $PSScriptRoot -EnvFile $envPath
+$frappeArgs = if ($Scope -eq 'Application') {
+    @()
+}
+else {
+    Get-BackendComposeArgs -RepoRoot $repoRoot -ScriptRoot $PSScriptRoot -EnvFile $envPath
+}
 $applicationArgs = @(
     'compose',
     '--project-name', 'crispy-haven-application',
@@ -233,7 +255,8 @@ if ($Scope -ne 'Application') {
     }
 }
 
-# --- 6. The Adapter authenticates against ERPNext ----------------------------
+if ($Scope -ne 'Frappe') {
+    # --- 6. The Adapter authenticates against ERPNext ----------------------------
 # Mandatory when the business APIs are enabled; advisory while they are disabled,
 # because the Adapter answers 503 for every /api/v1 route in that mode.
 if ($infrastructureOnly) {
@@ -298,6 +321,8 @@ else {
             throw "The Kong /api/v1/status route returned HTTP $($result.StatusCode). Body: $($result.Body)"
         }
     }
+}
+
 }
 
 # --- 8. No duplicates after a rerun -----------------------------------------

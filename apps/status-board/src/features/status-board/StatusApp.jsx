@@ -2,7 +2,11 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react";
 import { Status } from "../../lib/api.js";
 import { POLL_MS, STATUS_MAX_PER_COLUMN } from "../../lib/config.js";
-import { groupStatusOrders, limitOrders } from "../../lib/statusBoard.js";
+import {
+  groupStatusOrders,
+  limitOrders,
+  shouldShowEmptyBoard,
+} from "../../lib/statusBoard.js";
 import { clockTime } from "../../lib/format.js";
 import "./status.css";
 
@@ -128,8 +132,11 @@ export default function StatusApp() {
 
   useEffect(() => {
     let active = true;
+    let refreshing = false;
     const ctrl = new AbortController();
     const refresh = async () => {
+      if (refreshing) return;
+      refreshing = true;
       try {
         const list = await Status.board(ctrl.signal);
         if (!active) return;
@@ -141,6 +148,7 @@ export default function StatusApp() {
       } catch (err) {
         if (active && err?.name !== "AbortError") setFailed(true);
       } finally {
+        refreshing = false;
         if (active) setLoading(false);
       }
     };
@@ -207,7 +215,7 @@ export default function StatusApp() {
                 />
               ))}
             </AnimatePresence>
-            {!loading && visibleColumns.length === 0 && (
+            {shouldShowEmptyBoard({ loading, failed, visibleColumnCount: visibleColumns.length }) && (
               <motion.p
                 className="status-board-empty"
                 initial={{ opacity: 0, scale: 0.96 }}

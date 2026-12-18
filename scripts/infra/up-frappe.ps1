@@ -14,9 +14,9 @@ if (-not (Test-Path -LiteralPath $envPath)) {
     throw 'Create .env first with scripts/infra/new-dev-env.ps1.'
 }
 
-Write-Output '== Stage 1/9: validating the environment =='
+Write-Output '== Stage 1/9: validating the Frappe environment =='
 Invoke-ScriptStep -Path (Join-Path $PSScriptRoot 'validate-env.ps1') `
-    -Parameters @{ Scope = 'All' } `
+    -Parameters @{ Scope = 'Frappe' } `
     -FailureMessage 'Environment validation failed.'
 
 Write-Output '== Stage 2/9: verifying the pinned submodules =='

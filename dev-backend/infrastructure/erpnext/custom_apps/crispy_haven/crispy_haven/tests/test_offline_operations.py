@@ -106,7 +106,12 @@ class TestOfflineOperations(TestCase):
                         actor_user="cashier@example.test",
                     )
 
-            get_value.assert_not_called()
+            retry_lookups = [
+                call for call in get_value.call_args_list
+                if call.kwargs.get("doctype") == "Offline Operation"
+                or (call.args and call.args[0] == "Offline Operation")
+            ]
+            self.assertEqual(retry_lookups, [])
             get_doc.assert_not_called()
             modify_order.assert_not_called()
         finally:

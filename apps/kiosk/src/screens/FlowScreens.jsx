@@ -91,7 +91,7 @@ export function ConfirmScreen({ orderId, displayOrderNumber, orderType, tableNum
             </div>
             <div className="confirm-step">
               <span className="confirm-step-num">2</span>
-              <p>Head to <span className="confirm-counter">Cashier Counter #1 or #2</span> to settle via Cash, Card, or E-Wallet.</p>
+              <p>Head to <span className="confirm-counter">Cashier Counter #1 or #2</span> to pay by Cash. Card and E-Wallet options in this demo are simulations only and do not contact a real provider or settle funds.</p>
             </div>
           </div>
           <p className="confirm-senior-note"><span className="confirm-senior-label">Senior Citizen / PWD:</span> Ask the cashier about discounts; they are unavailable in this test build until ERPNext tax and accounting are configured.</p>

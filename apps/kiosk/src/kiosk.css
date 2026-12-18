@@ -1317,3 +1317,63 @@
 [data-motion="off"] .kiosk .menu-grid .product-card:active:not(.is-out) {
   transform: none !important;
 }
+
+.kiosk-queue-notice {
+  position: fixed;
+  inset: 8px 8px auto;
+  z-index: 1000;
+  width: fit-content;
+  max-width: min(52rem, calc(100vw - 16px));
+  margin-inline: auto;
+  padding: .7rem 1rem;
+  border: 1px solid #d6a94c;
+  border-radius: .75rem;
+  background: #fff6dc;
+  color: #68480b;
+  box-shadow: 0 .5rem 1.25rem rgb(11 11 11 / .16);
+  font-size: .9rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.kiosk-queue-notice--rejected {
+  border-color: #c94c43;
+  background: #fff0ee;
+  color: #8b211b;
+}
+
+.review-table-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem .65rem;
+  margin: .65rem 0;
+  color: var(--text-secondary, #555);
+  font-size: .85rem;
+  font-weight: 600;
+}
+
+.review-table-field input {
+  width: 5.25rem;
+  min-height: 2.4rem;
+  padding: .35rem .6rem;
+  border: 1px solid var(--border, #cbd0d5);
+  border-radius: .55rem;
+  background: var(--surface, #fff);
+  color: var(--text-primary, #222);
+  font: inherit;
+  text-transform: uppercase;
+}
+
+.review-table-field input[aria-invalid="true"] {
+  border-color: #c94c43;
+  outline-color: #c94c43;
+}
+
+.review-table-field small {
+  flex-basis: 100%;
+  color: var(--text-muted, #777);
+  font-size: .75rem;
+  font-weight: 400;
+}

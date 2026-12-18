@@ -22,14 +22,16 @@ export const ROLE_MAP = {
   "Cashier User": "cashier",
   Cashier: "cashier",
   "Kitchen Staff User": "kitchen_staff",
-  "Kitchen Staff": "kitchen_staff"
+  "Kitchen Staff": "kitchen_staff",
+  "Crispy Haven Application Admin": "administrator"
 };
 
 export const roles = {
   administrator: ["administrator"],
   cashier: ["cashier"],
   kitchen: ["kitchen_staff"],
-  staff: ["cashier", "kitchen_staff"]
+  staff: ["cashier", "kitchen_staff"],
+  authenticated: ["cashier", "kitchen_staff", "administrator"]
 };
 
 export const hasRole = (user, ...required) =>

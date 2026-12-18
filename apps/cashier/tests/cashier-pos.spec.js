@@ -999,6 +999,29 @@ test("swipes the demo card through the reader without covering the terminal disp
   await expect(page.locator(".terminal-instruction")).toBeVisible();
 });
 
+test("keeps the payment terminal open when a pending Card attempt cannot be cancelled", async ({ page }) => {
+  await authenticate(page);
+  await page.getByRole("button", { name: /#1013/ }).click();
+  await page.getByRole("button", { name: "Charge ₱179.00" }).click();
+  await page.getByRole("button", { name: /Card · SIMULATED/ }).click();
+  await expect(page.locator(".mock-payment-card")).toBeVisible();
+
+  await page.route("**/api/v1/orders/1013/payment-attempts/*/cancel", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "TEMPORARY_UNAVAILABLE", message: "Cancellation is temporarily unavailable." } }
+    })
+  );
+  const cancelResponse = page.waitForResponse((response) =>
+    response.url().includes("/api/v1/orders/1013/payment-attempts/") &&
+    response.url().endsWith("/cancel")
+  );
+  await page.getByRole("button", { name: "Exit terminal" }).click();
+  expect((await cancelResponse).status()).toBe(503);
+  await expect(page.locator(".mock-payment-card")).toBeVisible();
+  await expect(page.locator(".payment-overlay.is-open")).toBeVisible();
+});
+
 test("shows QRPH visual branding and a Cashier-hosted URL for the simulated wallet attempt", async ({ page }) => {
   await authenticate(page);
   await page.getByRole("button", { name: /#1013/ }).click();

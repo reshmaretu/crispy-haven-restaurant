@@ -58,3 +58,7 @@ export function limitOrders(list, max) {
   if (!Number.isInteger(max) || max < 1 || items.length <= max) return { items, more: 0 };
   return { items: items.slice(0, max), more: items.length - max };
 }
+
+export function shouldShowEmptyBoard({ loading, failed, visibleColumnCount }) {
+  return !loading && !failed && visibleColumnCount === 0;
+}

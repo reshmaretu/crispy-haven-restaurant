@@ -7,60 +7,12 @@ import { imageSources, LOCAL_IMAGES, localImageUrl } from "../src/lib/images.js"
 
 const PUBLIC_IMAGES = fileURLToPath(new URL("../public/item-images", import.meta.url));
 
-// The 47 fallback catalog item ids, in source order from src/lib/api.js.
-const EXPECTED_IDS = [
-  "beef-burger",
-  "chicken-rice",
-  "chicken-1pc",
-  "chicken-burger",
-  "iced-tea",
-  "chicken-2pc",
-  "chicken-fillet",
-  "chicken-karaage",
-  "chicken-orange",
-  "chicken-poppers",
-  "chicken-tenders",
-  "chicken-teriyaki",
-  "beefsteak-rice",
-  "friedchicken-rice",
-  "rice-lechon",
-  "rice-pork",
-  "rice-porkchop",
-  "rice-sisig",
-  "rice-tapa",
-  "steamed-rice",
-  "baked-macaroni",
-  "carbonara",
-  "fried-noodle-regular",
-  "fried-noodles-egg",
-  "spaghetti",
-  "cheese-fries",
-  "cheese-sticks",
-  "egg-sandwich",
-  "egg-sandwich-cheese",
-  "fries",
-  "hash-browns",
-  "hotdog-overload",
-  "hotdog-sandwich",
-  "nachos",
-  "nuggets",
-  "choco-float",
-  "chocolate-cake",
-  "coke",
-  "coke-float",
-  "double-cheese",
-  "lemonade",
-  "mountain-dew",
-  "royal",
-  "sprite",
-  "water",
-  "ice-cream",
-  "sundae"
-];
+// The 46 fallback catalog item ids, in source order from src/lib/api.js.
+const EXPECTED_IDS = ["classic-beef-burger", "crispy-chicken-burger", "double-beef-cheese-burger", "crispy-chicken-rice", "2pc-crispy-chicken-rice", "chicken-nuggets", "chicken-fillet", "chicken-tenders", "chicken-poppers", "chicken-karaage", "chicken-teriyaki", "orange-chicken", "crispy-chicken-bucket", "fried-chicken-rice", "pork-tonkatsu", "letchon-kawali", "breaded-porkchop", "pork-sisig", "beef-steak", "beef-tapa", "spaghetti", "carbonara", "fried-noodles", "fried-noodles-eggs", "baked-macaroni", "salted-french-fries", "cheese-french-fries", "cheese-sticks", "hashbrowns", "nachos", "cheesy-hotdog-sandwich", "cheesy-hotdog-sandwich-overload", "egg-sandwich", "egg-cheese-sandwich", "steamed-rice", "coke", "sprite", "royal", "mountain-dew", "iced-tea", "lemonade", "coke-float", "choco-float", "sundae", "chocolate-cake", "ice-cream"];
 // Items whose local asset is a PNG; every other item is a JPEG.
-const PNG_IDS = ["beefsteak-rice", "rice-tapa", "royal"];
+const PNG_IDS = ["beef-steak", "beef-tapa"];
 
-test("LOCAL_IMAGES maps all 47 fallback menu item ids with no extras or omissions", () => {
+test("LOCAL_IMAGES maps all 46 fallback menu item ids with no extras or omissions", () => {
   const actual = [...Object.keys(LOCAL_IMAGES)].sort();
   const expected = [...EXPECTED_IDS].sort();
   assert.deepEqual(actual, expected);
@@ -85,27 +37,26 @@ test("localImageUrl returns null for ids with no local asset", () => {
 });
 
 test("localImageUrl returns the correct URL for a known item", () => {
-  assert.equal(localImageUrl("beef-burger"), "/item-images/beef-burger.jpg");
-  assert.equal(localImageUrl("beefsteak-rice"), "/item-images/beefsteak-rice.png");
-  assert.equal(localImageUrl("royal"), "/item-images/royal.png");
+  assert.equal(localImageUrl("classic-beef-burger"), "/item-images/classic-beef-burger.jpg");
+  assert.equal(localImageUrl("ice-cream"), "/item-images/ice-cream.jpg");
 });
 
 // --- imageSources fallback-chain tests (pure, testable without rendering) ---
 
 test("imageSources: ERPNext image success — erpnext URL is the first source", () => {
   const { erpnext, local } = imageSources({
-    id: "beef-burger",
+    id: "classic-beef-burger",
     image: "http://kong/api/v1/menu/image/beef-burger",
     category: "burgers"
   });
   assert.equal(erpnext, "http://kong/api/v1/menu/image/beef-burger");
-  assert.equal(local, "/item-images/beef-burger.jpg");
+  assert.equal(local, "/item-images/classic-beef-burger.jpg");
 });
 
 test("imageSources: ERPNext failure followed by local image success — local is next source", () => {
   const { erpnext, local } = imageSources({
-    id: "chicken-rice",
-    image: "http://kong/api/v1/menu/image/chicken-rice",
+    id: "crispy-chicken-rice",
+    image: "http://kong/api/v1/menu/image/crispy-chicken-rice",
     category: "rice"
   });
   assert.ok(erpnext, "ERPNext URL present to try first");

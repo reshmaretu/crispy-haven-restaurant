@@ -20,9 +20,13 @@ ROLE_DESCRIPTIONS = {
         "View assigned kitchen orders, update item checklists, and prepare orders. READY is "
         "conditional on every item checklist being complete; final order completion is not allowed."
     ),
+    "Crispy Haven Application Admin": (
+        "Dedicated Crispy Haven application oversight role. Does not grant ERPNext System Manager "
+        "or built-in Administrator privileges; access is limited to the protected application admin API."
+    ),
 }
 
-CUSTOM_ROLE_NAMES = ("Walk-in Customer", "Cashier", "Kitchen Staff")
+CUSTOM_ROLE_NAMES = ("Walk-in Customer", "Cashier", "Kitchen Staff", "Crispy Haven Application Admin")
 
 ROLE_DESCRIPTION_CUSTOM_FIELD = {
     "fieldname": ROLE_DESCRIPTION_FIELD,
@@ -177,7 +181,6 @@ def _ensure_custom_role(role_name):
     changed = False
     for fieldname, value in (
         ("desk_access", 0),
-        ("disabled", 0),
         (ROLE_DESCRIPTION_FIELD, description),
     ):
         if document.get(fieldname) != value:

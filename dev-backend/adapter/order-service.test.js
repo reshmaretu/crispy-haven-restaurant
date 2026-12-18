@@ -41,12 +41,14 @@ test("order retries resolve existing references through preflight and ERPNext co
           order: [
             "recovery-reference-123",
             "upstream-replay-reference-123456",
-            "upstream-conflict-reference-123456"
+            "upstream-conflict-reference-123456",
+            "table-replay-reference-123456"
           ].includes(clientReference)
             ? {
                 id: "SAL-ORD-EXISTING",
                 public_order_ref: "public-ref-existing",
-                order_type: "Take-out",
+                order_type: clientReference === "table-replay-reference-123456" ? "Dine-in" : "Take-out",
+                table_number: clientReference === "table-replay-reference-123456" ? "T07" : null,
                 items: [{ item_code: "Loyal Item", quantity: 1 }],
                 payment_status: "PAID",
                 status: "Completed"
@@ -141,6 +143,27 @@ test("order retries resolve existing references through preflight and ERPNext co
         fulfillmentStatus: "Awaiting Payment"
       }
     );
+    assert.deepEqual(
+      toPublicOrder({
+        id: "SAL-ORD-2026-00005",
+        public_order_ref: "opaque-public-ref",
+        payment_status: "UNPAID",
+        status: "Awaiting Payment",
+        table_number: "T07",
+        total: "39.00",
+        currency: "PHP"
+      }),
+      {
+        orderId: "opaque-public-ref",
+        publicOrderNumber: "opaque-public-ref",
+        displayOrderNumber: "00005",
+        tableNumber: "T07",
+        total: 39,
+        currency: "PHP",
+        paymentStatus: "UNPAID",
+        fulfillmentStatus: "Awaiting Payment"
+      }
+    );
     assert.throws(
       () => toPublicOrder({ id: "SO-INTERNAL-001" }),
       /public order reference/
@@ -164,6 +187,35 @@ test("order retries resolve existing references through preflight and ERPNext co
         error.status === 409 &&
         error.code === "IDEMPOTENCY_CONFLICT" &&
         /different order request/.test(error.message)
+    );
+
+    state.availableQty = 0;
+    await assert.rejects(
+      createOrder({
+        orderType: "dine-in",
+        tableNumber: "A07",
+        items: [{ id: "Loyal Item", quantity: 1 }],
+        clientRef: "invalid-table-prefix-123456"
+      }),
+      (error) => error.status === 400 && /format T07/.test(error.message)
+    );
+
+    const tableReplay = await createOrder({
+      orderType: "dine-in",
+      tableNumber: "t07",
+      items: [{ id: "Loyal Item", quantity: 1 }],
+      clientRef: "table-replay-reference-123456"
+    });
+    assert.equal(tableReplay.tableNumber, "T07");
+    assert.equal(tableReplay.orderId, "public-ref-existing");
+    await assert.rejects(
+      createOrder({
+        orderType: "dine-in",
+        tableNumber: "T08",
+        items: [{ id: "Loyal Item", quantity: 1 }],
+        clientRef: "table-replay-reference-123456"
+      }),
+      (error) => error.status === 409 && error.code === "IDEMPOTENCY_CONFLICT"
     );
 
     state.availableQty = 10;
@@ -195,6 +247,8 @@ test("order retries resolve existing references through preflight and ERPNext co
       "recovery-reference-123",
       "new-reference-123456",
       "recovery-reference-123",
+      "table-replay-reference-123456",
+      "table-replay-reference-123456",
       "upstream-replay-reference-123456",
       "upstream-conflict-reference-123456"
     ]);

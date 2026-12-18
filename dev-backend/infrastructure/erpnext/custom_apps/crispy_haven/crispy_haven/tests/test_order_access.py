@@ -390,8 +390,16 @@ class TestCashierOrderAccess(TestCase):
         ):
             result = api.get_receipt("SO-TEST", "cashier@example.local")
 
+        # Frappe may load System Settings internally while formatting
+        # currency/date values. Assert the receipt's business-document reads
+        # without coupling this contract to that framework-level cache lookup.
+        business_reads = [
+            (call.args[0], call.args[1])
+            for call in get_doc.call_args_list
+            if call.args[0] in {"Sales Order", "Sales Invoice", "Payment Attempt"}
+        ]
         self.assertEqual(
-            [(call.args[0], call.args[1]) for call in get_doc.call_args_list],
+            business_reads,
             [
                 ("Sales Order", order.name),
                 ("Sales Invoice", invoice.name),

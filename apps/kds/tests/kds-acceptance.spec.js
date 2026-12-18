@@ -250,6 +250,26 @@ test("whole Received and Preparing cards drag from multiple surfaces without a h
   expect(state.fulfillmentUpdates).toHaveLength(0);
 });
 
+test("kitchen queue polling never overlaps slow requests and coalesces a follow-up refresh", async ({ page }) => {
+  const state = await mockKitchenApi(page, [makeOrder(ORDER_ID, "00001", "Preparing", false)]);
+  let active = 0;
+  let maximumActive = 0;
+  let requestCount = 0;
+  await page.route("**/api/v1/kitchen/queue", async (route) => {
+    active += 1;
+    requestCount += 1;
+    maximumActive = Math.max(maximumActive, active);
+    await new Promise((resolve) => setTimeout(resolve, 2600));
+    await route.fulfill({ json: { orders: state.orders } });
+    active -= 1;
+  });
+
+  await signIn(page);
+  await page.waitForTimeout(5200);
+  expect(requestCount).toBeGreaterThan(1);
+  expect(maximumActive).toBe(1);
+});
+
 test("checklist controls work without dragging and incomplete READY is rejected with the required message", async ({ page, browser }, testInfo) => {
   await recordEnvironment(testInfo, browser, testInfo.project.name.includes("touch") ? "touch" : "mouse");
   const state = await mockKitchenApi(page, [

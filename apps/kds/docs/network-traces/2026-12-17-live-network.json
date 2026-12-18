@@ -1,0 +1,8 @@
+﻿{
+    "app":  "kds",
+    "method":  "none",
+    "url":  "http://127.0.0.1:5185/",
+    "documentStatus":  200,
+    "timestamp":  "2026-12-18T00:08:39.4666018+08:00",
+    "observation":  "Staff sign-in page loaded; no API request was issued before authentication. Credentials were not entered."
+}

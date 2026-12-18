@@ -1,0 +1,9 @@
+{
+  "app": "Status Board",
+  "method": "GET",
+  "url": "http://127.0.0.1:5186/api/v1/status",
+  "status": 503,
+  "responseBody": "{\"error\":{\"code\":\"DEPENDENCY_UNAVAILABLE\",\"message\":\"The public order status source is stale.\"}}",
+  "connectionMessage": "Can't reach the order system. Retrying...",
+  "emptyBoardMessageVisible": false
+}

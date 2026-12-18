@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupStatusOrders, normalizePublicStatusOrders } from "./statusBoard.js";
+import {
+  groupStatusOrders,
+  normalizePublicStatusOrders,
+  shouldShowEmptyBoard,
+} from "./statusBoard.js";
 
 test("public status categories map into the board columns", () => {
   const orders = normalizePublicStatusOrders([
@@ -14,6 +18,12 @@ test("public status categories map into the board columns", () => {
   assert.deepEqual(groups.preparing.map((order) => order.id), ["00002"]);
   assert.deepEqual(groups.ready.map((order) => order.id), ["00003"]);
   assert.equal(groups.ready[0].displayOrderNumber, "00003");
+});
+
+test("failed status fetches never present an empty board as a successful no-orders state", () => {
+  assert.equal(shouldShowEmptyBoard({ loading: false, failed: true, visibleColumnCount: 0 }), false);
+  assert.equal(shouldShowEmptyBoard({ loading: false, failed: false, visibleColumnCount: 0 }), true);
+  assert.equal(shouldShowEmptyBoard({ loading: true, failed: false, visibleColumnCount: 0 }), false);
 });
 
 test("invalid public status records fail rather than appearing as an empty board", () => {

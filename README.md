@@ -1,7 +1,54 @@
 # Crispy Haven Restaurant
 
-Crispy Haven is a six-component restaurant system with separate frontend
-microservices and Dockerized backend services.
+Crispy Haven is a restaurant system with four operational frontend apps, a restricted local Admin Console, and Dockerized backend services.
+
+## System Architecture
+
+The Mermaid flow below is rendered directly by GitHub and Mermaid-enabled Markdown viewers. It shows the frontend-to-gateway-to-backend request path and the distinct data stores. The matching editable source is [docs/architecture-diagram.mmd](docs/architecture-diagram.mmd); the Word-ready vector and raster exports are [SVG](docs/architecture-diagram.svg) and [PNG](docs/architecture-diagram.png).
+
+```mermaid
+flowchart LR
+  subgraph A["Laptop A - Frontend host"]
+    K["Kiosk :5183"]
+    C["Cashier :5184"]
+    D["KDS :5185"]
+    S["Status Board :5186"]
+    AC["Admin Console :5187 (localhost only)"]
+    V["Vite /api proxy"]
+    K --> V
+    C --> V
+    D --> V
+    S --> V
+    AC --> V
+  end
+
+  subgraph G["Laptop C - Crispy Haven gateway only"]
+    KG["Kong CE 3.6 :8003"]
+    AD["Node / Express Adapter :3000 internal"]
+    PG[("PostgreSQL 15 - Kong config")]
+    RL[("Redis 7 - operational locks")]
+    KG --> AD
+    KG --- PG
+    AD --- RL
+  end
+
+  subgraph B["Laptop B - ERPNext backend"]
+    FR["Frappe / ERPNext / HRMS / crispy_haven"]
+    WK["Scheduler / workers / WebSocket"]
+    MDB[("MariaDB 11.8 - site data")]
+    RC[("Redis - cache")]
+    RQ[("Redis - queue")]
+    FR --> MDB
+    FR --> RC
+    FR --> RQ
+    FR --- WK
+  end
+
+  V -->|"HTTP(S) /api/v1"| KG
+  AD -->|"Server API - service credentials"| FR
+```
+
+**Availability:** this is the intended topology, not a live-status indicator. If Laptop C or the Crispy Haven Kong/Adapter stack is offline, the frontends cannot reach ERPNext through Kong. Laptop C is shared hardware; other users' containers and workspaces are outside this project's scope.
 
 ## Components
 
@@ -13,21 +60,25 @@ microservices and Dockerized backend services.
 | Kiosk | `apps/kiosk` | Kaizen Macaraeg |
 | KDS | `apps/kds` | Grecko Casilang |
 | Status Board | `apps/status-board` | Christian Dwayne Caubat |
+| Restricted Admin Console | `apps/admin-console` | Designated Application Admin |
 
 ## Development live runbook
 
 The integrated development stack has two **independent** Docker deployments
 (separate Compose projects, separate `docker compose up`/`down` lifecycles,
-one shared root `.env`):
+with machine-local root `.env` files for the services hosted on each machine):
 
 | Stack | Compose project | Compose file(s) | Host endpoint |
 |---|---|---|---|
 | Frappe / ERPNext / HRMS / `crispy_haven` | `crispy-haven-frappe` | `dev-backend/infrastructure/frappe/frappe_docker/compose.yaml` + `overrides/compose.mariadb.yaml` + `overrides/compose.redis.yaml` + `dev-backend/infrastructure/compose/frappe.override.yaml` | `http://127.0.0.1:8081` |
 | Kong + Adapter | `crispy-haven-application` | `dev-backend/infrastructure/compose/application.yaml` | `http://127.0.0.1:8003` (Kong admin `8004`) |
 
-Both stacks join the external Docker network `crispy-haven-dev-integration`
-(created by `scripts/infra/ensure-integration-network.ps1`), which is how the
-Adapter reaches ERPNext.
+Each machine creates its own host-local external Docker network named
+`crispy-haven-dev-integration` (created by
+`scripts/infra/ensure-integration-network.ps1`). These are separate networks;
+Docker networks do not span Laptop B and Laptop C. In Topology B the Adapter
+reaches ERPNext over the private LAN using Laptop B's published Frappe frontend
+URL, not through Docker DNS or a shared Docker network.
 
 **Each stack installs and deploys on its own.** Neither stack requires the
 other to be present when it is installed or deployed, and either one may be
@@ -72,11 +123,13 @@ starts and stays healthy. See
 
 ### Which machine runs what
 
-| Machine | What runs on it | What it needs from the network |
+| Machine | Crispy Haven services in the current three-machine demo | Network role |
 |---|---|---|
-| **Laptop A** — the presentation machine | The four standalone apps (Kiosk `5183`, Cashier `5184`, KDS `5185`, Status Board `5186`) | The address of the machine that runs Kong |
-| **Laptop B** — the backend machine | Both Docker stacks: Frappe/ERPNext/HRMS and Kong + Adapter | Nothing remote when both stacks are here |
-| **Laptop C** — *only in Topology B* | Kong + Adapter only | The address of the machine that runs Frappe |
+| **Laptop A** — frontend host | Kiosk `5183`, Cashier `5184`, KDS `5185`, Status Board `5186`; restricted Admin Console `5187` bound to `127.0.0.1` only | Vite forwards same-origin `/api` requests to the Crispy Haven Kong endpoint; Admin Console is never LAN- or tunnel-exposed |
+| **Laptop B** — backend host | Frappe, ERPNext, HRMS, `crispy_haven`, MariaDB, Redis cache/queue, scheduler, workers and WebSocket | Authoritative business backend; Adapter reaches Frappe over the integration network |
+| **Laptop C** — shared gateway host | **Crispy Haven's** Kong + Adapter stack, PostgreSQL for Kong, and Redis operational locks | Shared Kong proxy endpoint on TCP `8003`; Adapter listens internally on `3000` |
+
+Laptop C is borrowed/shared hardware. This row describes only the Crispy Haven Kong + Adapter deployment used by this project. Other users' containers, workspaces and services on that laptop are outside this project boundary and must remain untouched. This topology does not assert current availability: when Laptop C or its Crispy Haven stack is offline, the frontends cannot reach the Adapter or ERPNext through Kong.
 
 The machines talk over one mobile hotspot, which is an ordinary local network:
 each machine gets an address such as `192.168.43.123`. Find it on each
@@ -220,6 +273,31 @@ identity is the separate `System User`.
 `System Manager`, `Accounts Manager` and `Stock Manager` are for the
 administrator only.
 
+### Application Admin account (separate from operational staff)
+
+The `Crispy Haven Application Admin` role is created by the normal
+`crispy_haven` install/migrate hook. It is separate from the built-in Frappe
+`Administrator` identity and does not grant System Manager, ERPNext Desk, or
+DocType permissions.
+
+1. Create a separate enabled human **System User** in Frappe.
+2. Assign **exactly one** role: `Crispy Haven Application Admin`. Do not add
+   `Cashier`, `Kitchen Staff`, `Administrator`, or `System Manager`.
+3. Set a unique strong password and enable MFA if the site's identity policy
+   supports it. Do not use the built-in `Administrator` account; the Admin
+   Console deliberately rejects it.
+4. On the frontend host, start `apps/admin-console` with
+   `npm ci` then `npm run dev`. It binds to `127.0.0.1:5187` only. Set
+   `KONG_URL` to the approved Kong proxy (for example
+   `http://127.0.0.1:8003` on a single machine or the private Laptop C address
+   on the split topology).
+5. Open `http://127.0.0.1:5187` and sign in with that designated account.
+
+The console exposes a read-only overview. Do not change its Vite bind host to
+`0.0.0.0`, publish port 5187 to the LAN, or expose the Vite dev server through
+a public tunnel. Remote administration requires a separately managed private
+network and HTTPS reverse proxy with access controls.
+
 **The Adapter service identity is not a staff account.**
 `shared-live-adapter@example.test` (role `Crispy Haven Adapter Service`) is an
 infrastructure service identity, provisioned automatically by
@@ -254,8 +332,10 @@ paste a real password into source or screenshots.
 ### 6. Run the four standalone apps
 
 If an app `.env` does not already exist, copy its `.env.example` to `.env`.
-The checked-in examples target the integrated Kong port `8003`; preserve any
-existing `.env` so local values are not overwritten.
+The checked-in examples intentionally leave `KONG_URL` blank; set it to the
+reachable Kong proxy origin for the machine layout in use (for example,
+`http://127.0.0.1:8003` on a single-machine setup). Preserve any existing `.env`
+so local values are not overwritten.
 
 ```powershell
 if (-not (Test-Path apps\kiosk\.env)) { Copy-Item apps\kiosk\.env.example apps\kiosk\.env }
@@ -330,9 +410,11 @@ on deployment mode.
 | `PATCH /orders/:id` | Cashier / Kitchen Staff (operation-specific) | Cashier's **Save order changes** persists eligible unpaid-item edits before Kitchen acceptance; Kitchen uses approved lifecycle transitions. |
 | `GET /status` | Public | Read the approved public status projection. |
 | `GET /status/events` | Public | Read status events over SSE. |
+| `GET /admin/overview` | Crispy Haven Application Admin | Read aggregate order/payment counts and a limited list of public order references. |
 
-The API has no working Application Admin route. The demo result endpoint is
-simulation only and does not represent a real provider settlement.
+The Admin Console is read-only and available only to a user assigned the dedicated
+`Crispy Haven Application Admin` role. The demo result endpoint is simulation
+only and does not represent a real provider settlement.
 
 ### Current frontend contract coverage
 
@@ -342,22 +424,67 @@ simulation only and does not represent a real provider settlement.
 | Cashier | Reads the menu and order queue; creates and saves eligible unpaid orders; records Cash or simulated Card/E-Wallet payments; handles attempt QR/status/cancel flows, committed receipts, eligible voids, full refunds, and handover. |
 | KDS | Reads `/kitchen/queue` (which includes checklist data); updates checklist items, advances approved fulfillment stages through `PATCH /orders/:id`, and rejects Received orders through `/orders/:id/reject`. |
 | Status Board | Polls the public `/status` snapshot. It currently does not use `/status/events` SSE. |
+| Admin Console | Signs in through the Adapter and reads `GET /admin/overview`; access is limited to the dedicated Application Admin role and the dashboard has no mutation controls. |
 
 These registered routes are available but do not currently have a frontend
 consumer: `POST /offline/operations` (the Kiosk uses its own local outbox),
 `GET /orders/:id/status-history`, `GET /orders/:id/checklists` (KDS receives
 checklists in its queue payload), and `GET /status/events` (the board polls
-snapshots). `/api/v1/admin/*` returns `501 Not Implemented`; it is not a
-supported application contract.
+snapshots).
 
 ## System Architecture Diagram
 
+The following Mermaid diagram is rendered directly by GitHub and other Mermaid-enabled Markdown viewers. It is the compact, editable view of the current three-machine topology.
+
+```mermaid
+flowchart LR
+  subgraph A["Laptop A — Frontend host"]
+    K["Kiosk · :5183"]
+    C["Cashier · :5184"]
+    D["KDS · :5185"]
+    S["Status Board · :5186"]
+    AC["Admin Console · :5187 (localhost only)"]
+    V["Vite /api proxy"]
+    K --> V
+    C --> V
+    D --> V
+    S --> V
+    AC --> V
+  end
+  subgraph G["Laptop C — Crispy Haven gateway only"]
+    KG["Kong CE 3.6 · :8003"]
+    AD["Node / Express Adapter · internal :3000"]
+    PG[("PostgreSQL 15 · Kong config")]
+    RL[("Redis 7 · operational locks")]
+    KG --> AD
+    KG --- PG
+    AD --- RL
+  end
+  subgraph B["Laptop B — ERPNext backend"]
+    FR["Frappe / ERPNext / HRMS / crispy_haven"]
+    WK["Scheduler · workers · WebSocket"]
+    MDB[("MariaDB 11.8 · site data")]
+    RC[("Redis · cache")]
+    RQ[("Redis · queue")]
+    FR --> MDB
+    FR --> RC
+    FR --> RQ
+    FR --- WK
+  end
+  V -->|"HTTP(S) /api/v1"| KG
+  AD -->|"server API · service credentials"| FR
+```
+
 ![Crispy Haven system architecture](docs/architecture-diagram.png)
 
-The browser applications call `/api/v1` only. Vite proxies requests to Kong,
-Kong routes approved requests to the Adapter, and the Adapter uses server-only
-credentials to read/write Frappe/ERPNext. MariaDB stores ERPNext records;
-Redis stores shared expiring operational locks.
+Editable Mermaid source: [docs/architecture-diagram.mmd](docs/architecture-diagram.mmd); SVG export: [docs/architecture-diagram.svg](docs/architecture-diagram.svg). The full component and data-store boundaries are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Admin Console setup is in [apps/admin-console/README.md](apps/admin-console/README.md), with access-control and verification details in [docs/SECURITY-ADMIN-IMPLEMENTATION.md](docs/SECURITY-ADMIN-IMPLEMENTATION.md).
+
+**Availability note:** this is the intended topology, not a live-status indicator. If Laptop C or the Crispy Haven Kong/Adapter stack is offline, frontend API requests cannot reach ERPNext through the gateway. Laptop C is shared hardware; other users' containers and workspaces are outside this project's scope.
+
+The four operational browser applications and the Admin Console call `/api/v1` only. Each frontend uses its own Vite proxy from Laptop A to the Crispy Haven Kong endpoint on Laptop C; the Admin Console proxy is loopback-only. Kong routes approved requests to the Adapter, and the Adapter uses server-only credentials to read/write Frappe/ERPNext on Laptop B. The data stores are distinct: PostgreSQL
+stores Kong configuration; Laptop C's Redis stores shared operational locks;
+MariaDB stores ERPNext records; and Laptop B's separate Redis services provide
+Frappe cache and background-job queue. See [the canonical architecture](docs/ARCHITECTURE.md).
 
 ## System Manual
 
@@ -372,15 +499,19 @@ Redis stores shared expiring operational locks.
    configuration, staff-account creation or staff-password recovery.
 4. Create each staff account manually in the Frappe interface (**Users** →
    **Add User** → enable → add exactly one operational role → **Set
-   Password**).
-5. Copy each app `.env.example` to `.env`, install dependencies, and run the
+   Password**). Do not give the Application Admin role to Cashier or Kitchen users.
+5. For the separate read-only Admin Console, assign a designated human System
+   User exactly the `Crispy Haven Application Admin` role, then run
+   `apps/admin-console` on `127.0.0.1:5187` with `KONG_URL` set to the approved
+   Kong proxy. The built-in Frappe `Administrator` account is not an Admin Console account.
+6. Copy each operational app `.env.example` to `.env`, install dependencies, and run the
    four standalone apps on ports `5183`-`5186`.
-6. Use Kiosk to create an order, Cashier to authenticate and process payment,
+7. Use Kiosk to create an order, Cashier to authenticate and process payment,
    KDS to complete the checklist and mark READY, and Status Board to view the
    public status projection.
-7. Verify browser Network requests reach the app origin and are proxied to
+8. Verify browser Network requests reach the app origin and are proxied to
    Kong `8003`; no browser request should go directly to Adapter or Frappe.
-8. Run the commands in each component's `docs/TESTING.md` and retain only
+9. Run the commands in each component's `docs/TESTING.md` and retain only
    redacted evidence.
 
 ## Database Scripts
@@ -435,17 +566,18 @@ laptops you actually have:
 
 | Topology | Laptops | What runs where | Use it when |
 |---|---|---|---|
-| **[Topology A](#topology-a--two-laptops-the-december-19-default)** | 2 | Laptop B runs both stacks, Laptop A runs the four apps | The default December 19 demo |
-| **[Topology B](#topology-b--three-laptops-stacks-split-across-two-machines)** | 3 | Laptop B runs Frappe, Laptop C runs Kong + Adapter, Laptop A runs the four apps | The stacks must be split, or you have three laptops |
+| **[Topology B](#topology-b--three-laptops-stacks-split-across-two-machines)** | 3 | Laptop B runs Frappe, Laptop C runs Crispy Haven Kong + Adapter, Laptop A runs the four apps | **Current December 19 demo topology** |
+| **[Topology A](#topology-a--two-laptops-alternate-setup)** | 2 | Laptop B runs both stacks, Laptop A runs the four apps | Alternate two-laptop setup |
 | [Single machine](#single-machine-everything-on-one-laptop) | 1 | Everything | Local development |
 
-**Both topologies work in either order.** The stacks can be deployed in any
-sequence because neither stack requires the other to be present when it is
-installed.
+For the current split Topology B, follow its explicit shared-commit
+update gate and deploy Laptop B's Frappe stack before enabling Laptop C's
+business APIs. The alternate single-host topologies have their own deployment
+sequence below.
 
 ---
 
-## Topology A — two laptops (the December 19 default)
+## Topology A — two laptops (alternate setup)
 
 Laptop **B** hosts both Docker stacks. Laptop **A** is the presentation
 machine and hosts only the four standalone apps. The two laptops are joined by
@@ -555,9 +687,10 @@ starts the stack → **waits for `site-init` to finish and for `backend` and
 `frontend` to become healthy** → verifies the ERPNext setup API contract →
 provisions the Company and its defaults → configures the operational
 warehouse → provisions the Adapter service identity → runs `bench migrate`
-→ runs `bench --site <site> enable-scheduler` → asserts the scheduler is
-active and the site is wizard-free. The scheduler is required for periodic
-jobs such as expiring unpaid orders.
+(including the `after_migrate` creation of Sales Order `custom_ch_table_number`)
+→ runs `bench --site <site> enable-scheduler` → asserts the scheduler is active
+and the site is wizard-free. The scheduler is required for periodic jobs such
+as expiring unpaid orders.
 
 **1e. Verify laptop B on its own.**
 
@@ -665,11 +798,82 @@ re-imported when the origins change.
 
 Use this topology when the two Docker stacks are on different machines, for
 example when three laptops are available. Laptop **B** runs the Frappe stack,
-laptop **C** runs Kong and the Adapter, and laptop **A** runs the four apps.
+laptop **C** runs Kong and the Adapter, and laptop **A** runs the four
+operational apps plus the restricted loopback-only Admin Console.
 
-**The order does not matter.** Laptop C can be deployed first: while the
-business APIs are disabled the Adapter does not need to reach ERPNext, so the
-stack starts and stays healthy on a machine where Frappe does not exist yet.
+For the December 19 demo, follow the gated sequence below: update both
+repositories to the same pushed commit first, redeploy and verify Laptop B's
+Frappe stack, then redeploy and verify Laptop C's Kong + Adapter stack. Although
+the application stack can start in infrastructure-only mode, do not use that
+as a reason to skip the shared-commit and deployment gates.
+
+Current private hotspot/LAN addresses (update if DHCP changes): Laptop A
+192.168.125.181, Laptop B 192.168.125.47, and Laptop C 192.168.125.248.
+A-to-C and C-to-B backend traffic currently uses this private LAN. Cloudflare
+Quick Tunnel is the preferred public HTTPS entry for the Cashier QR phone page;
+Tailscale Funnel remains an optional alternate. B and C are not currently
+verified as members of A's Tailscale tailnet.
+
+### First GitHub update and two-machine redeployment
+
+After the first GitHub push is complete, use the exact same full commit SHA on
+both machines. Do not use `deploy.ps1` for this split topology, and do not
+redeploy either stack before the repository update is complete.
+
+1. On Laptop B, preserve its local `.env`, ensure the repository working tree
+   is clean, then update and verify the exact pushed revision:
+
+   ```powershell
+   .\scripts\infra\update-repository.ps1 -Scope Frappe -ExpectedCommit <40-character-commit-sha>
+   ```
+
+2. On Laptop C, update its repository to the **same** commit SHA before either
+   backend stack is redeployed. Preserve its local `.env`; do not clean,
+   reset, stash, or overwrite unrelated files or containers:
+
+   ```powershell
+   .\scripts\infra\update-repository.ps1 -Scope Application -ExpectedCommit <same-40-character-commit-sha>
+   ```
+
+   If this command fast-forwards the repository but then stops at Application
+   environment validation because the service-identity credentials are missing
+   or stale, do not deploy. Record the actual HEAD SHA, import the minimal
+   handoff in step 5, then rerun the updater to complete validation.
+
+3. Confirm both machines report the exact same commit SHA. Only then redeploy
+   Frappe on Laptop B and run its local verification:
+
+   ```powershell
+   .\scripts\infra\up-frappe.ps1
+   .\scripts\infra\seed-operational-catalog.ps1
+   .\scripts\infra\verify-deployment.ps1 -Scope Frappe -CheckDuplicates
+   ```
+
+4. Export the three required Adapter identity values from Laptop B into the
+   minimal ignored handoff file. Transfer it privately to Laptop C; never send
+   it in chat, email, screenshots, or Git:
+
+   ```powershell
+   .\scripts\infra\export-erpnext-api-credentials.ps1
+   ```
+
+5. On Laptop C, import that handoff file into its existing root `.env`,
+   confirm `ERPNEXT_URL` points to Laptop B and `CH_INFRASTRUCTURE_ONLY=false`,
+   then run the updater again only if step 2 stopped at environment validation.
+   Deploy Kong + Adapter once the shared commit and Application environment
+   are both verified. Delete the transfer copy from both machines:
+
+   ```powershell
+   .\scripts\infra\import-erpnext-api-credentials.ps1 -FromEnvFile "<path-to-minimal-handoff-file>"
+   .\scripts\infra\update-repository.ps1 -Scope Application -ExpectedCommit <same-40-character-commit-sha>
+   .\scripts\infra\up-application.ps1
+   .\scripts\infra\verify-deployment.ps1 -Scope Application
+   ```
+
+Both machines must be on the same pushed commit before either redeployment.
+If either updater refuses because the worktree is dirty, stop and preserve or
+reconcile local changes; never force, reset, stash, or discard them just to
+make the update pass.
 
 ### Step 1 — Laptop B: the Frappe stack
 
@@ -684,7 +888,9 @@ FRAPPE_HTTP_BIND_ADDRESS=0.0.0.0
 ```
 
 The Frappe frontend serves both the desk and `/api/method/*`, so port `8081`
-is the single address laptop C needs.
+is the single address Laptop C needs. Create an inbound Windows Firewall rule
+for TCP 8081 that allows Laptop C's hotspot/LAN IP `192.168.125.248` only; do not open
+the database or Redis ports.
 
 **1c. Deploy the Frappe stack only.** Do not run `deploy.ps1` here — it also
 deploys the application stack. Run the Frappe stack on its own:
@@ -698,7 +904,7 @@ deploys the application stack. Run the Frappe stack on its own:
 warehouse and the **Adapter service identity**. The service identity is
 provisioned from `ERPNEXT_API_KEY` and `ERPNEXT_API_SECRET` in laptop B's
 `.env`, so **laptop C must use the same pair** — see
-[step 2c](#2c-copy-the-erpnext-credentials-to-laptop-c).
+[step 2c](#2c-import-the-minimal-erpnext-credential-handoff-from-laptop-b).
 
 **1d. Verify laptop B on its own.**
 
@@ -723,13 +929,24 @@ The submodules are not needed on laptop C — only the Frappe stack builds
 them. `validate-env.ps1 -Scope Application` checks exactly the variables the
 Kong and Adapter stacks need.
 
+Before deployment, set the Kong proxy to listen on the network interface while
+keeping the Admin API loopback-only:
+
+```ini
+KONG_PROXY_BIND_ADDRESS=0.0.0.0
+KONG_ADMIN_BIND_ADDRESS=127.0.0.1
+```
+
+Restrict inbound TCP 8003 in Windows Firewall to Laptop A's hotspot/LAN IP
+`192.168.125.181`. Do not create an inbound rule for port 8004 or Adapter port 3000.
+
 **2b. Point the Adapter at the Frappe on laptop B.** In laptop C's root
 `.env`:
 
 ```ini
-ERPNEXT_URL=http://<laptop-B-IP>:8081
-ERPNEXT_FRONTEND_URL=http://<laptop-B-IP>:8081
-APPROVED_IMAGE_PROXY_HOSTNAMES=<laptop-B-IP>
+ERPNEXT_URL=http://192.168.125.47:8081
+ERPNEXT_FRONTEND_URL=http://192.168.125.47:8081
+APPROVED_IMAGE_PROXY_HOSTNAMES=192.168.125.47
 APPROVED_IMAGE_PROXY_PORTS=80,443,8080,8081
 ```
 
@@ -741,83 +958,91 @@ Adapter refuses to start. The port has to be listed in
 `APPROVED_IMAGE_PROXY_PORTS` as well: the Frappe frontend publishes on 8081,
 and only 80, 443 and 8080 are allowed by default.
 
-**2c. Copy the ERPNext credentials to laptop C.** The Adapter authenticates
-with the API key and secret that laptop B provisioned onto the service
-identity. They must be identical on both machines. Copy them **from laptop
-B's `.env`** — never through a chat message, a screenshot or the command
-line:
+**2c. Import the minimal ERPNext credential handoff from Laptop B.** The
+Adapter authenticates with the API key and secret provisioned onto the service
+identity. On Laptop B, create the transfer file with
+`export-erpnext-api-credentials.ps1`; it contains only `ERPNEXT_SITE`,
+`ERPNEXT_API_KEY`, and `ERPNEXT_API_SECRET`, not the full `.env`. Transfer it
+privately to Laptop C, then run:
 
 ```powershell
-# On laptop C, with laptop B's .env copied over as a file:
-.\scripts\infra\import-erpnext-api-credentials.ps1 -FromEnvFile "<path-to-laptop-B-.env>"
+.\scripts\infra\import-erpnext-api-credentials.ps1 -FromEnvFile "<path-to-minimal-handoff-file>"
 ```
 
-The script reads the two credentials from the file, writes them into laptop
-C's `.env`, and reports only their lengths. It never prints a secret and
-never puts one on a command line.
+The importer preserves unrelated Laptop C settings and backs up its previous
+`.env`. It never prints the secret values or passes them on a command line.
+Delete the transfer copy after verifying the import. Do not transfer the full
+Laptop B `.env`.
 
-**2d. Deploy the application stack.** It deploys successfully whether or not
-laptop B is up yet:
-
-```powershell
-.\scripts\infra\up-application.ps1
-```
-
-While `CH_INFRASTRUCTURE_ONLY=true` the Adapter answers `503` for every
-`/api/v1` business route and does not need to reach ERPNext, so the script
-reports the ERPNext check as **DEFERRED** instead of failing. The stack is
-deployed and healthy.
-
-**2e. Enable the business APIs once laptop B is up.** On laptop C, in the
-root `.env`:
-
-```ini
-CH_INFRASTRUCTURE_ONLY=false
-```
-
-Then re-run:
+**2d. Deploy the application stack after Laptop B is verified.** On
+Laptop C, confirm `ERPNEXT_URL` uses Laptop B's private hotspot/LAN address
+and `CH_INFRASTRUCTURE_ONLY=false`, then deploy once:
 
 ```powershell
 .\scripts\infra\up-application.ps1
-```
-
-This time the ERPNext check is **mandatory** and the script fails loudly if
-the Adapter cannot authenticate against laptop B. The check is what proves
-the credentials were copied correctly.
-
-**2f. Verify laptop C on its own.**
-
-```powershell
 .\scripts\infra\verify-deployment.ps1 -Scope Application
 ```
 
+The Adapter-to-ERPNext readiness check is mandatory. The deployment fails
+rather than being treated as complete if the private route or service identity
+is wrong. `up-application.ps1` uses the Application Compose project and
+`up -d --build`; it does not run `down`, `down -v`, or volume pruning. Compose
+may recreate Application containers, but named database/Redis volumes and the
+other laptop's Frappe stack are not removed or touched. Keep Kong proxy port 8003 reachable from Laptop A
+on the private hotspot/LAN; Kong Admin 8004 and Adapter 3000 remain private/loopback-only.
+
 ### Step 3 — Laptop A: the four standalone apps
 
-Identical to [Topology A step 2](#step-2--laptop-a-install-and-run-the-four-standalone-apps),
-except that `KONG_URL` points at **laptop C** (the machine that runs Kong):
+For all four apps, set KONG_URL to Laptop C's private hotspot/LAN address. In
+Cashier's apps/cashier/.env, also set the public Cloudflare Quick Tunnel URL:
 
-```ini
-KONG_URL=http://<laptop-C-IP>:8003
-```
+~~~ini
+KONG_URL=http://192.168.125.248:8003
+VITE_CASHIER_PUBLIC_URL=https://<generated-host>.trycloudflare.com
+~~~
 
-If laptop C is not on laptop A's hotspot subnet, reach it over a routable
-address instead. `VITE_CASHIER_PUBLIC_URL` still points at laptop A, because
-the QR code is scanned by a phone that reaches the **app**, not the backend.
+The QR URL is the public Cloudflare Quick Tunnel on Laptop A; it serves
+Cashier's phone page on port 5184. The phone does not need Tailscale. Do not
+expose Kong or the Adapter through the public tunnel. The generated hostname
+changes when the tunnel restarts, so set VITE_CASHIER_PUBLIC_URL and rebuild
+Cashier before creating QR codes. See [Public demo checkout access](docs/DEMO-PUBLIC-ACCESS.md)
+for setup and shutdown steps; Tailscale Funnel is an optional alternate.
 
 ### Step 4 — Verify the split deployment
 
 From laptop C, confirm the Frappe desk on laptop B is reachable:
 
 ```powershell
-Invoke-WebRequest -Uri "http://<laptop-B-IP>:8081/api/method/frappe.ping" -UseBasicParsing |
+Invoke-WebRequest -Uri "http://192.168.125.47:8081/api/method/frappe.ping" -UseBasicParsing |
   Select-Object StatusCode, Content
 ```
 
-From laptop A, confirm Kong on laptop C is reachable:
+From laptop A, confirm Kong on laptop C is reachable and the public status
+route is responding:
 
 ```powershell
-Invoke-WebRequest -Uri "http://<laptop-C-IP>:8003/health" -UseBasicParsing | Select-Object StatusCode
+Invoke-WebRequest -Uri "http://192.168.125.248:8003/health" -UseBasicParsing | Select-Object StatusCode
+Invoke-WebRequest -Uri "http://192.168.125.248:8003/api/v1/status" -UseBasicParsing | Select-Object StatusCode, Content
 ```
+
+The minimum connection gate is:
+
+- Laptop B: `verify-deployment.ps1 -Scope Frappe` passes its local Frappe ping,
+  HRMS asset, wizard-free, and service-identity checks.
+- Laptop C: `verify-deployment.ps1 -Scope Application` passes Kong health,
+  Kong-to-Adapter routing, and the Adapter's authenticated `/ready` call to
+  Laptop B's Frappe endpoint. With business APIs enabled, `/ready` is mandatory.
+- Laptop A: Kong `/health` and `/api/v1/status` are reachable at Laptop C's
+  address; each app's `/api` proxy is then checked from its own browser origin.
+
+Before enabling these ports on the hotspot, add Windows Defender Firewall
+inbound rules scoped to the peer machine's current hotspot IPv4 address only:
+Laptop B permits TCP 8081 from Laptop C; Laptop C permits TCP 8003 from Laptop A.
+Do not expose Kong Admin TCP 8004, the Adapter's internal TCP 3000, or any
+Frappe database/Redis ports to the hotspot. Recheck the peer addresses after a
+hotspot reconnect. HTTP between the two backend machines is plaintext; use only
+a trusted private hotspot/network and do not reuse credentials from an
+untrusted network.
 
 Then open the four apps on laptop A and run the Kiosk → Cashier → KDS → Status
 Board flow.
@@ -956,49 +1181,28 @@ API (`8004`) must never be opened.
 Do not copy `.env`, credentials, generated volumes, or database data from the
 original machine.
 
-### Tailscale QR-demo access
+### Public QR payment demo via Cloudflare Quick Tunnel
 
-Use Tailscale when the Cashier QR is scanned from a separate phone. A
-Tailscale IPv4 address is stable across normal Wi-Fi/hotspot changes for the
-same device and tailnet account. A normal LAN IP such as `192.168.x.x` may
-change when the network changes.
+Topology B uses a Cloudflare Quick Tunnel as the default temporary public HTTPS
+entry for the Cashier-hosted QR phone page. Remote phones and tablets can open
+the generated URL from different networks without joining Tailscale. Only the
+Cashier preview on Laptop A is tunneled; Kong, Kong Admin, Adapter, Frappe,
+MariaDB and Redis remain private. Private A↔C and C↔B backend traffic continues
+over the hotspot/LAN; B and C are not currently verified as members of A's
+Tailscale tailnet.
 
-1. Install and sign in to Tailscale on both the demo laptop and phone.
-2. Confirm both devices are connected:
+Cloudflare Quick Tunnel URLs are random and change when the tunnel restarts.
+Set VITE_CASHIER_PUBLIC_URL to the exact URL printed by cloudflared before
+building Cashier; this value is embedded at build time. The URL is temporary,
+and anyone who has it can reach the public Cashier page. Keep the public tunnel
+restricted to the Cashier preview and do not include internal/admin services.
 
-   ```powershell
-   tailscale status
-   tailscale ip -4
-   ```
-
-3. Set `VITE_CASHIER_PUBLIC_URL` in `apps/cashier/.env` to the laptop's
-   Tailscale IP and port `5184`:
-
-   ```ini
-   KONG_URL=http://localhost:8003
-   VITE_PORT=5184
-   VITE_API_BASE=/api/v1
-   VITE_CASHIER_PUBLIC_URL=http://100.88.171.66:5184
-   ```
-
-4. Restart Cashier:
-
-   ```powershell
-   Set-Location C:\web\crispy-haven-restaurant\apps\cashier
-   npm run dev
-   ```
-
-5. Open `http://<laptop-tailscale-ip>:5184` from the phone.
-6. Confirm the phone can reach the page before displaying the simulated
-   E-Wallet QR.
-
-The Tailscale IP may change if the device is removed/re-added, reauthenticated,
-reset, or the tailnet configuration changes. Re-run `tailscale ip -4`, update
-`VITE_CASHIER_PUBLIC_URL`, and restart Cashier if the address changes.
-
-The QR is a Cashier-hosted simulated demo. It does not contain a real QRPH,
-Maya, GCash, bank, or provider-payment payload and does not make a settlement.
-
+Tailscale Funnel on Laptop A remains an optional alternate public entry. It
+uses HTTPS port 10000 so the existing private Tailscale Serve routes on ports
+443 and 8443 remain untouched. Customer phones do not need Tailscale for either
+public URL. Both tunnel setup, QR URL build-time requirements, verification
+and shutdown instructions are in
+[Public demo checkout access](docs/DEMO-PUBLIC-ACCESS.md).
 ## Proof of Deployment on a Separate Machine
 
 The separate-machine proof remains pending. The project document contains six

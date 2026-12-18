@@ -72,9 +72,10 @@ foreach ($name in $required.Keys) {
     }
 }
 
-# The ERPNext site name and the Frappe site name must agree, otherwise the Adapter
-# would authenticate against a site that does not exist.
-if ($Scope -ne 'Frappe' -and $values.Contains('FRAPPE_SITE_NAME') -and $values.Contains('ERPNEXT_SITE')) {
+# The ERPNext site name and the Frappe site name must agree on a Frappe host
+# or a combined deployment. The Application-only host needs ERPNEXT_SITE but
+# does not need a local FRAPPE_SITE_NAME value.
+if ($Scope -ne 'Application' -and $values.Contains('FRAPPE_SITE_NAME') -and $values.Contains('ERPNEXT_SITE')) {
     if ($values['FRAPPE_SITE_NAME'] -ne $values['ERPNEXT_SITE']) {
         $problems.Add("ERPNEXT_SITE ($($values['ERPNEXT_SITE'])) does not match FRAPPE_SITE_NAME ($($values['FRAPPE_SITE_NAME'])).")
     }
@@ -99,6 +100,10 @@ foreach ($name in $bindAddresses.Keys) {
     $parsed = $null
     if (-not [System.Net.IPAddress]::TryParse($address, [ref]$parsed) -and $address -notin @('localhost')) {
         $problems.Add("$name is not a valid IP address or hostname. Use 127.0.0.1 or 0.0.0.0.")
+        continue
+    }
+    if ($name -eq 'KONG_ADMIN_BIND_ADDRESS' -and -not (Test-IsLoopbackBindAddress -Address $address)) {
+        $problems.Add('KONG_ADMIN_BIND_ADDRESS must be loopback-only (127.0.0.1, ::1, or localhost). Never publish the unauthenticated Kong Admin API to the LAN.')
     }
 }
 

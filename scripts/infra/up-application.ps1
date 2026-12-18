@@ -26,10 +26,10 @@ $composeArgs = @(
 )
 
 # In infrastructure-only mode every /api/v1 business route answers 503 and the
-# Adapter does not need to reach ERPNext. This is what makes the application
-# stack deployable on a machine that does not run the Frappe stack, and before
-# the Frappe stack has been deployed at all - so the two stacks can be installed
-# and deployed in either order, on either machine.
+# Adapter does not need to reach ERPNext. This mode supports isolated bootstrap
+# and diagnostics, but the current Topology B redeployment gate requires Laptop
+# B's Frappe stack and service identity to be verified before Laptop C enables
+# the business APIs.
 $infrastructureOnly = Test-InfrastructureOnly -EnvPath $envPath
 $erpnextUrl = Get-EnvValue -Path $envPath -Name 'ERPNEXT_URL' -Default 'http://frappe-backend:8000'
 

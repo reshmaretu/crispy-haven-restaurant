@@ -7,7 +7,7 @@ import CenteredConfirmDialog from "./components/CenteredConfirmDialog.jsx";
 import { useMenu } from "./hooks/useMenu.js";
 import { useSubmitOrder } from "./hooks/useSubmitOrder.js";
 import { useToast } from "./hooks/useToast.js";
-import { Orders } from "./lib/api.js";
+import { getPendingCount, getRejectedCount, onPendingSync, Orders } from "./lib/api.js";
 import { KIOSK_CONFIRM_RETURN_MS, KIOSK_IDLE_TIMEOUT_MS, KIOSK_IDLE_WARNING_MS } from "./lib/config.js";
 import { availableQuantity } from "./lib/inventory.js";
 import { STATUS } from "./lib/orderAttempt.js";
@@ -20,6 +20,19 @@ export default function KioskApp() {
   const { data, error: menuError, loading: menuLoading, refetch: refetchMenu } = useMenu();
   const { attempt, submit, reset, confirmRecovered, isSubmitting } = useSubmitOrder();
   const { show } = useToast();
+  const [queueCounts, setQueueCounts] = useState(() => ({
+    pending: getPendingCount(),
+    rejected: getRejectedCount()
+  }));
+
+  useEffect(() => {
+    const refreshQueueCounts = () => {
+      setQueueCounts({ pending: getPendingCount(), rejected: getRejectedCount() });
+    };
+    const unsubscribe = onPendingSync(refreshQueueCounts);
+    refreshQueueCounts();
+    return unsubscribe;
+  }, []);
 
   const [motionEnabled, setMotionEnabled] = useState(() => {
     const saved = localStorage.getItem("crispy-haven.motion-enabled");
@@ -73,8 +86,12 @@ export default function KioskApp() {
 
   useEffect(() => {
     if (attempt.status === STATUS.CONFIRMED) { setCart([]); setScreen("confirm"); }
-    if (attempt.status === STATUS.REJECTED) show(attempt.error, "danger");
-  }, [attempt.status, attempt.error, show]);
+    if (attempt.status === STATUS.REJECTED) {
+      if (lines.length) setCart(lines);
+      setScreen("review");
+      show(attempt.error, "danger");
+    }
+  }, [attempt.status, attempt.error, show, lines]);
 
   useEffect(() => {
     if (screen !== "confirm" || attempt.status !== STATUS.CONFIRMED || !attempt.order) return;
@@ -146,12 +163,13 @@ export default function KioskApp() {
         {
           orderType: attempt.orderType,
           clientRef: attempt.clientRef,
+          tableNumber: attempt.tableNumber || null,
           items: (Array.isArray(attempt.lines) ? attempt.lines : []).map(({ id, quantity }) => ({ id, quantity })),
         },
         undefined
       );
       if (!result?.orderId) throw new Error("The order system did not return an order number.");
-      confirmRecovered(result.orderId);
+      confirmRecovered(result);
       setScreen("confirm");
     } catch (error) {
       show(error?.message || "We couldn’t check the order status right now.", "danger");
@@ -162,6 +180,16 @@ export default function KioskApp() {
 
   return (
     <div className="kiosk">
+      {(queueCounts.pending > 0 || queueCounts.rejected > 0) && (
+        <div
+          className={`kiosk-queue-notice${queueCounts.rejected > 0 ? " kiosk-queue-notice--rejected" : ""}`}
+          role={queueCounts.rejected > 0 ? "alert" : "status"}
+        >
+          {queueCounts.rejected > 0
+            ? `Attention: ${queueCounts.rejected} offline order(s) were rejected by the server. Ask staff for help; do not assume these orders were placed.`
+            : `${queueCounts.pending} offline order(s) are waiting for server confirmation. They have not been accepted by ERPNext yet.`}
+        </div>
+      )}
       <MotionConfig reducedMotion={motionEnabled ? "user" : "always"}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={screen} className="kiosk-screen-transition" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.24, ease: "easeOut" }}>
@@ -199,7 +227,7 @@ export default function KioskApp() {
                   isQueued={true}
                 />
               ) : (
-                <ConfirmScreen orderId={attempt.order.orderId} displayOrderNumber={attempt.order.displayOrderNumber} orderType={attempt.orderType} tableNumber={attempt.tableNumber} total={confirmedTotal} itemsCount={confirmedItems} onNewOrder={newOrder} motionEnabled={motionEnabled} setMotionEnabled={setMotionEnabled} />
+                <ConfirmScreen orderId={attempt.order.orderId} displayOrderNumber={attempt.order.displayOrderNumber} orderType={attempt.orderType} tableNumber={attempt.tableNumber} total={attempt.order.total ?? confirmedTotal} itemsCount={confirmedItems} onNewOrder={newOrder} motionEnabled={motionEnabled} setMotionEnabled={setMotionEnabled} />
               )
             )}
           </motion.div>

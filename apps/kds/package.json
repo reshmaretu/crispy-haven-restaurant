@@ -33,6 +33,6 @@
     "@playwright/test": "^1.65.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^6.0.0"
+    "vite": "^6.4.6"
   }
 }

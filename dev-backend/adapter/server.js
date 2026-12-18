@@ -70,7 +70,7 @@ import {
   getStatus as getStatusHandler,
   getStatusEvents as getStatusEventsHandler
 } from "./routes/status.js";
-import { adminNotImplemented as adminNotImplementedHandler } from "./routes/admin.js";
+import { getAdminOverview as getAdminOverviewHandler } from "./routes/admin.js";
 import { bodyParseError, fail, sendError } from "./server-helpers.js";
 
 /* ---------- config validation (throws at startup if misconfigured) ---------- */
@@ -140,8 +140,8 @@ if (isInfrastructureOnly()) {
 }
 
 app.post("/api/v1/auth/login", loginHandler);
-app.post("/api/v1/auth/refresh", auth(), refreshHandler);
-app.post("/api/v1/auth/logout", auth(), logoutHandler);
+app.post("/api/v1/auth/refresh", auth(roles.authenticated), refreshHandler);
+app.post("/api/v1/auth/logout", auth(roles.authenticated), logoutHandler);
 
 app.get("/api/v1/menu", getMenuHandler);
 app.get("/api/v1/menu/image/:item_code", handleImageProxy);
@@ -170,8 +170,11 @@ app.patch("/api/v1/orders/:id", auth(), updateOrderHandler);
 app.get("/api/v1/status", getStatusHandler);
 app.get("/api/v1/status/events", getStatusEventsHandler);
 
+app.get("/api/v1/admin/overview", auth(roles.administrator), getAdminOverviewHandler);
 app.use("/api/v1/admin", auth(roles.administrator));
-app.all("/api/v1/admin/*", adminNotImplementedHandler);
+app.all("/api/v1/admin/*", (_req, res) =>
+  sendError(res, 404, "Admin API route was not found.", {}, "ROUTE_NOT_FOUND")
+);
 app.use("/api/v1", (_req, res) =>
   sendError(res, 404, "API route was not found.", {}, "ROUTE_NOT_FOUND")
 );
